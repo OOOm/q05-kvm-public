@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>KVM Card Mini — Web 控制端</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <main id="$main">
+
+    <!-- Video -->
+    <div id="$videoContainer">
+      <video id="$monitor" tabindex="0" autoplay playsinline muted></video>
+      <img id="$mjpeg" src="" style="display:none" />
+      <div id="$overlay">点击"连接MCU"开始</div>
+    </div>
+
+    <!-- Toolbar -->
+    <div id="$toolbar">
+
+      <!-- MCU 控制 -->
+      <div class="toolbar-group">
+        <button id="$connect" class="btn btn-primary">连接MCU</button>
+        <button id="$disconnect" class="btn btn-danger hidden">断开MCU</button>
+        <button id="$resetMc" class="btn" title="重置MCU">重置</button>
+      </div>
+
+      <span class="sep">|</span>
+
+      <!-- 键盘控制 -->
+      <div class="toolbar-group">
+        <button id="$kbdToggle" class="btn toggle-on" title="键盘启用/禁用">⌨ 键盘</button>
+      </div>
+
+      <!-- 鼠标控制 -->
+      <div class="toolbar-group">
+        <button id="$mouseToggle" class="btn toggle-on" title="鼠标启用/禁用">🖱 鼠标</button>
+        <button id="$mouseAbs" class="btn btn-sm active" title="绝对模式">绝对</button>
+        <button id="$mouseRel" class="btn btn-sm" title="相对模式（指针锁定）">相对</button>
+      </div>
+
+      <span class="sep">|</span>
+
+      <!-- 视频源 -->
+      <div class="toolbar-group">
+        <select id="$cameraSelect" class="cam-select">
+          <option value="">无摄像头</option>
+        </select>
+        <button id="$cameraRefresh" class="btn btn-sm" title="刷新摄像头列表">↻</button>
+      </div>
+
+      <!-- 其他 -->
+      <button id="$fullscreen" class="btn" title="全屏 (Ctrl+Shift+F)">⛶ 全屏</button>
+      <button id="$keyToggle" class="btn btn-sm" title="特殊键面板">特殊键</button>
+
+      <!-- 剪贴板（靠右） -->
+      <span style="flex:1"></span>
+      <textarea id="$clipArea" rows="1" placeholder="粘贴文本..." class="clip-inline"></textarea>
+      <button id="$clipSend" class="btn btn-sm">发送</button>
+    </div>
+
+    <!-- 特殊键面板 -->
+    <div id="$keyPanel">
+      <div class="key-row">
+        <button data-key="Escape" class="key-btn">Esc</button>
+        <button data-key="Tab" class="key-btn">Tab</button>
+        <button data-key="ControlLeft" class="key-btn mod-btn">Ctrl</button>
+        <button data-key="AltLeft" class="key-btn mod-btn">Alt</button>
+        <button data-key="MetaLeft" class="key-btn mod-btn">Win</button>
+        <button data-key="Delete" class="key-btn">Del</button>
+        <button data-key="Backspace" class="key-btn">⌫</button>
+        <button data-key="Enter" class="key-btn">↵</button>
+      </div>
+      <div class="key-row">
+        <button data-key="F1" class="key-btn">F1</button>
+        <button data-key="F2" class="key-btn">F2</button>
+        <button data-key="F3" class="key-btn">F3</button>
+        <button data-key="F4" class="key-btn">F4</button>
+        <button data-key="F5" class="key-btn">F5</button>
+        <button data-key="F6" class="key-btn">F6</button>
+      </div>
+      <div class="key-row">
+        <button data-key="F7" class="key-btn">F7</button>
+        <button data-key="F8" class="key-btn">F8</button>
+        <button data-key="F9" class="key-btn">F9</button>
+        <button data-key="F10" class="key-btn">F10</button>
+        <button data-key="F11" class="key-btn">F11</button>
+        <button data-key="F12" class="key-btn">F12</button>
+      </div>
+      <div class="key-row">
+        <button data-key="ArrowUp" class="key-btn">↑</button>
+        <button data-key="ArrowDown" class="key-btn">↓</button>
+        <button data-key="ArrowLeft" class="key-btn">←</button>
+        <button data-key="ArrowRight" class="key-btn">→</button>
+        <button data-key="Home" class="key-btn">Home</button>
+        <button data-key="End" class="key-btn">End</button>
+        <button data-key="PageUp" class="key-btn">PgUp</button>
+        <button data-key="PageDown" class="key-btn">PgDn</button>
+      </div>
+    </div>
+
+    <!-- 状态栏 -->
+    <div id="$bottombar">
+      <div id="$statusRow">
+        <!-- MCU状态 -->
+        <span class="stat-group">
+          <span class="stat-label">MCU:</span>
+          <span id="$status" class="stat-val status-disconnected">未连接</span>
+        </span>
+        <span class="sep">|</span>
+        <!-- 键鼠状态 -->
+        <span class="stat-group">
+          <span id="$kbdStat" class="stat-val stat-on">键盘</span>
+          <span id="$mouseStat" class="stat-val stat-on">鼠标</span>
+        </span>
+        <span class="sep">|</span>
+        <!-- 键盘LED指示灯 -->
+        <span class="stat-group">
+          <span class="stat-label">锁定:</span>
+          <span id="$ledNum" class="led" title="Num Lock">N</span>
+          <span id="$ledCaps" class="led" title="Caps Lock">C</span>
+          <span id="$ledScroll" class="led" title="Scroll Lock">S</span>
+        </span>
+        <span class="sep">|</span>
+        <!-- 修饰键指示灯 -->
+        <span class="stat-group">
+          <span class="stat-label">修饰:</span>
+          <span id="$modCtrl" class="mod">Ctrl</span>
+          <span id="$modShift" class="mod">Shift</span>
+          <span id="$modAlt" class="mod">Alt</span>
+          <span id="$modMeta" class="mod">Win</span>
+        </span>
+        <span class="sep">|</span>
+        <!-- MCU状态详情 -->
+        <span id="$switchLabel" class="stat-val"></span>
+        <!-- 调试面板触发 -->
+        <button id="$debugToggle" class="btn btn-sm" title="显示/隐藏调试信息" style="margin-left:auto">调试</button>
+      </div>
+    </div>
+
+    <!-- 调试面板 -->
+    <div id="$debugPanel" class="debug-panel">
+      <div id="$debugLog"></div>
+    </div>
+
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

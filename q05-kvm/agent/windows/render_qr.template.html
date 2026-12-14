@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Q5 光学传输</title>
+<style>
+  html, body { margin:0; height:100%; background:#111; color:#ddd;
+               font:14px/1.5 -apple-system, "Segoe UI", sans-serif; }
+  #bar { display:flex; gap:12px; align-items:center; padding:10px 14px;
+         background:#1b1b1b; border-bottom:1px solid #333; flex-wrap:wrap; }
+  #bar.hidden { display:none; }
+  button { background:#2d6cdf; color:#fff; border:0; padding:7px 14px;
+           border-radius:6px; cursor:pointer; font-size:14px; }
+  button:disabled { background:#444; color:#888; cursor:default; }
+  button.ghost { background:#2a2a2a; }
+  #status { margin-left:auto; color:#8ab4f8; }
+  #wrap { display:flex; align-items:center; justify-content:center; height:calc(100% - 54px); }
+  canvas { max-width:100%; max-height:100%; image-rendering:pixelated; background:#fff; }
+  #hint { position:fixed; bottom:8px; width:100%; text-align:center;
+          color:#666; font-size:12px; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <input type="file" id="file">
+  <label>帧间隔 <input type="number" id="speed" value="200" min="50" max="2000" step="50" style="width:70px"> ms</label>
+  <button id="start" disabled>开始播放</button>
+  <button id="fs" class="ghost">全屏</button>
+  <span id="status">选一个文件</span>
+</div>
+<div id="wrap"><canvas id="cv" width="1920" height="1080"></canvas></div>
+<div id="hint">Mac 端用 q05kvm.qrxfer.receive() 对着这块屏幕扫</div>
+
+<script>/*__QRCODE_LIB__*/</script>
+<script>/*__Q5PROTO__*/</script>
+<script>
+(function () {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, BORDER = 3;
+
+  let schedule = [];
+  let idx = 0;
+  let timer = null;
+
+  // 与 Python 的 grid_cells() 完全一致的几何
+  function gridCells(grid) {
+    const side = Math.min(H, W);
+    const cell = Math.floor(side / grid);
+    const oy = Math.floor((H - cell * grid) / 2);
+    const ox = Math.floor((W - cell * grid) / 2);
+    const out = [];
+    for (let r = 0; r < grid; r++)
+      for (let c = 0; c < grid; c++) out.push({ y: oy + r * cell, x: ox + c * cell, cell });
+    return out;
+  }
+
+  function drawQR(payload, x0, y0, cell) {
+    const qr = qrcode(0, 'L');
+    qr.addData(payload);
+    qr.make();
+    const n = qr.getModuleCount();
+    const total = n + BORDER * 2;
+    const scale = Math.max(1, Math.floor((cell * 0.96) / total));
+    const px = total * scale;
+    const ox = x0 + Math.floor((cell - px) / 2);
+    const oy = y0 + Math.floor((cell - px) / 2);
+
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(ox, oy, px, px);
+    ctx.fillStyle = '#000';
+    for (let my = 0; my < total; my++) {
+      for (let mx = 0; mx < total; mx++) {
+        const border = mx < BORDER || my < BORDER ||
+                       mx >= total - BORDER || my >= total - BORDER;
+        if (border) continue;
+        if (qr.isDark(my - BORDER, mx - BORDER)) {
+          ctx.fillRect(ox + mx * scale, oy + my * scale, scale, scale);
+        }
+      }
+    }
+  }
+
+  function render(step) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    const grid = step.grid;
+    const cells = gridCells(grid);
+    step.payloads.forEach((p, i) => {
+      if (i < cells.length) drawQR(p, cells[i].x, cells[i].y, cells[i].cell);
+    });
+  }
+
+  function buildSchedule(plan) {
+    const groups = [];
+    for (let i = 0; i < plan.data.length; i += Q5.GRID * Q5.GRID) {
+      groups.push(plan.data.slice(i, i + Q5.GRID * Q5.GRID));
+    }
+    const s = [{ grid: 1, payloads: [plan.manifest], label: '清单' }];
+    groups.forEach((g, i) => {
+      // 每 6 帧重插一次清单，后加入的接收端也能拿到
+      if (i > 0 && i % 6 === 0) {
+        s.push({ grid: 1, payloads: [plan.manifest], label: '清单' });
+      }
+      s.push({ grid: Q5.GRID, payloads: g, label: `数据 ${i * 4 + 1}-${i * 4 + g.length}` });
+    });
+    return s;
+  }
+
+  function tick() {
+    const step = schedule[idx];
+    render(step);
+    document.getElementById('status').textContent =
+      `${idx + 1}/${schedule.length} · ${step.label}`;
+    idx = (idx + 1) % schedule.length;
+  }
+
+  document.getElementById('file').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const plan = await Q5.buildAll(buf);
+    schedule = buildSchedule(plan);
+    idx = 0;
+    document.getElementById('start').disabled = false;
+    const kb = (buf.length / 1024).toFixed(1);
+    document.getElementById('status').textContent =
+      `${f.name} · ${kb} KB · ${plan.count} 块 · 准备就绪`;
+  });
+
+  document.getElementById('start').addEventListener('click', () => {
+    if (timer) {
+      clearInterval(timer); timer = null;
+      document.getElementById('start').textContent = '开始播放';
+      return;
+    }
+    const ms = Math.max(50, parseInt(document.getElementById('speed').value, 10) || 200);
+    tick();
+    timer = setInterval(tick, ms);
+    document.getElementById('start').textContent = '暂停';
+  });
+
+  document.getElementById('speed').addEventListener('change', () => {
+    if (!timer) return;
+    clearInterval(timer);
+    const ms = Math.max(50, parseInt(document.getElementById('speed').value, 10) || 200);
+    timer = setInterval(tick, ms);
+  });
+
+  document.getElementById('fs').addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+      document.getElementById('bar').classList.add('hidden');
+    } else {
+      document.exitFullscreen();
+      document.getElementById('bar').classList.remove('hidden');
+    }
+  });
+
+  // 全屏时顶部工具栏会隐藏，按 Esc 恢复
+  document.addEventListener('fullscreenchange', () => {
+    document.getElementById('bar').classList.toggle('hidden', !!document.fullscreenElement);
+  });
+
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H);
+})();
+</script>
+</body>
+</html>

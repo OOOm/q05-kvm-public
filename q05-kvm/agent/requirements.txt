@@ -1,0 +1,19 @@
+# 直接依赖声明（只写下限，供维护时重新生成 lock）。
+# 安装请用 requirements.lock.txt——那份钉死了完整依赖，是唯一安装入口。
+
+# --- 运行必需（非 macOS 专属）---
+pyusb>=1.2.1                       # usb
+libusb-package>=1.0.26             # libusb_package
+opencv-python>=4.9                 # cv2
+numpy>=2                           # 与 lock 的 2.5.x / opencv 5.x 对齐
+pillow>=10.0                       # PIL（web.py JPEG 4:2:2、placeholder.py）
+qrcode>=7.4                        # qrcode（qrxfer.py）
+
+# --- macOS 原生（Vision / AVFoundation / Quartz）---
+pyobjc-core>=10.0                  # objc
+pyobjc-framework-Cocoa>=10.0       # Foundation
+pyobjc-framework-Quartz>=10.0      # Quartz
+pyobjc-framework-Vision>=10.0      # Vision
+pyobjc-framework-AVFoundation>=10.0
+pyobjc-framework-CoreMedia>=10.0
+pyobjc-framework-libdispatch>=10.0 # dispatch

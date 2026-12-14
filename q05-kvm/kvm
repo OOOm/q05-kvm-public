@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+#
+#  近场 KVM 控制台 —— 统一入口
+#
+#  ./kvm            自动选模式并启动（会检测 USB 速度）
+#  ./kvm native     未压缩 YUY2 + 60fps    需要 USB3 线
+#  ./kvm fast       MJPEG + 50fps          兼容任何线
+#  ./kvm safe       MJPEG + 30fps          省资源
+#  ./kvm stop       停止服务
+#  ./kvm status     看当前状态
+#  ./kvm log        跟踪日志
+#  ./kvm check      设备体检
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="$ROOT/agent/.venv/bin/python"
+LOG_DIR="$ROOT/logs"
+LOG="$LOG_DIR/webconsole.log"
+PORT="${Q05_PORT:-8000}"
+URL="http://127.0.0.1:$PORT"
+
+# ---------- 颜色 ----------
+if [ -t 1 ]; then
+  C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_ERR=$'\033[31m'
+  C_DIM=$'\033[2m'; C_B=$'\033[1m'; C_0=$'\033[0m'
+else
+  C_OK=''; C_WARN=''; C_ERR=''; C_DIM=''; C_B=''; C_0=''
+fi
+
+ok()   { printf '%s  ✓%s %s\n' "$C_OK" "$C_0" "$*"; }
+warn() { printf '%s  !%s %s\n' "$C_WARN" "$C_0" "$*"; }
+err()  { printf '%s  ✗%s %s\n' "$C_ERR" "$C_0" "$*" >&2; }
+dim()  { printf '%s%s%s\n' "$C_DIM" "$*" "$C_0"; }
+
+# ---------- 用法 ----------
+usage() {
+  cat <<EOF
+${C_B}近场 KVM 控制台${C_0}
+
+  ${C_B}./kvm${C_0}            自动选模式并启动
+  ${C_B}./kvm native${C_0}     未压缩 YUY2 + 60fps   ${C_DIM}(需要 USB3 线)${C_0}
+  ${C_B}./kvm fast${C_0}       MJPEG + 50fps         ${C_DIM}(兼容任何线)${C_0}
+  ${C_B}./kvm safe${C_0}       MJPEG + 30fps         ${C_DIM}(省资源)${C_0}
+  ${C_B}./kvm max${C_0}        极致画质              ${C_DIM}(同 native，另需在页面上点「✦ 极致」)${C_0}
+
+  ${C_B}./kvm stop${C_0}       停止服务
+  ${C_B}./kvm status${C_0}     看当前状态
+  ${C_B}./kvm log${C_0}        跟踪日志
+  ${C_B}./kvm check${C_0}      设备体检
+  ${C_B}./kvm probe${C_0}      采集格式探测（排查画面分辨率问题）
+
+  ${C_DIM}环境变量: Q05_PORT (默认 8000)${C_0}
+EOF
+}
+
+# ---------- 前置检查 ----------
+need_python() {
+  if [ ! -x "$PY" ]; then
+    err "找不到 Python 环境: $PY"
+    dim "    先建虚拟环境并装依赖，见 README 第 5 节"
+    exit 1
+  fi
+}
+
+# 返回 MS2131 的 USB 速度（4 = Super，3 = High，0 = 没找到）
+usb_speed() {
+  "$PY" - <<'PYEOF' 2>/dev/null || echo 0
+import sys
+sys.path.insert(0, "agent")
+try:
+    import usb.core
+    from q05kvm.device import _BACKEND
+    for d in usb.core.find(find_all=True, backend=_BACKEND):
+        if (d.idVendor, d.idProduct) == (0x345f, 0x2131):
+            print(int(d.speed)); break
+    else:
+        print(0)
+except Exception:
+    print(0)
+PYEOF
+}
+
+running_pid() { pgrep -f "q05kvm.web" | head -1 || true; }
+
+is_up() { curl -s -m 2 -o /dev/null "$URL/status" 2>/dev/null; }
+
+# ---------- 启动 ----------
+do_start() {
+  local mode="${1:-auto}" fourcc fps label backend
+  need_python
+  mkdir -p "$LOG_DIR"
+
+  if [ "$mode" = auto ]; then
+    local sp; sp="$(usb_speed)"
+    if [ "$sp" = 4 ]; then
+      mode=native
+      ok "检测到 USB3 (5Gbps) → 自动选原生模式"
+    elif [ "$sp" = 3 ]; then
+      mode=fast
+      warn "检测到 USB2 (480Mbps) → 自动选压缩模式"
+      dim "    换一根 USB3 线可以把画质和帧率一起提上去"
+    else
+      err "没找到采集芯片（MS2131）"
+      dim "    检查板子是否插好，或跑 ./kvm check"
+      exit 1
+    fi
+  fi
+
+  case "$mode" in
+    native) fourcc=YUY2; fps=60; backend=avf;    label="原生 · 未压缩 60fps" ;;
+    fast)   fourcc=MJPG; fps=50; backend=opencv; label="压缩 · 50fps" ;;
+    safe)   fourcc=MJPG; fps=30; backend=opencv; label="压缩 · 30fps 省资源" ;;
+    *) err "不认识的模式: $mode"; usage; exit 1 ;;
+  esac
+
+  local old; old="$(running_pid)"
+  if [ -n "$old" ]; then
+    dim "    停掉旧进程 $old"
+    pkill -f "q05kvm.web" 2>/dev/null || true
+    sleep 0.6
+  fi
+
+  printf '\n  %s启动%s  %s\n\n' "$C_B" "$C_0" "$label"
+  # 整个子 shell 放后台，exec 之后 $! 就是 python 的 PID。
+  # 之前把 & 写在圆括号里面，父 shell 拿不到 $!，开着 set -u 直接报未绑定。
+  (
+    cd "$ROOT/agent" || exit 1
+    Q05_FOURCC="$fourcc" Q05_FPS="$fps" \
+      exec "$PY" -u -m q05kvm.web --port "$PORT" --backend "$backend"
+  ) >> "$LOG" 2>&1 &
+  local pid=$!
+
+  # 等它就绪（最多 6 秒）
+  for _ in $(seq 1 30); do
+    if is_up; then
+      ok "服务就绪  PID=$pid"
+      printf '    地址  %s\n' "$URL"
+      printf '    日志  %s\n\n' "$LOG"
+      open "$URL" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.2
+  done
+
+  err "启动失败"
+  printf '\n%s最近日志:%s\n' "$C_DIM" "$C_0"
+  tail -n 15 "$LOG" 2>/dev/null | sed 's/^/    /'
+  exit 1
+}
+
+# ---------- 停止 ----------
+do_stop() {
+  local pid; pid="$(running_pid)"
+  if [ -z "$pid" ]; then
+    dim "    没有在运行的服务"
+    return 0
+  fi
+  pkill -f "q05kvm.web" 2>/dev/null || true
+  sleep 0.5
+  ok "已停止 (PID $pid)"
+}
+
+# ---------- 状态 ----------
+do_status() {
+  if ! is_up; then
+    warn "服务没有运行"
+    dim "    用 ./kvm 启动"
+    return 1
+  fi
+  "$PY" - <<PYEOF
+import json, urllib.request, sys
+j = json.load(urllib.request.urlopen("$URL/status", timeout=5))
+c = j.get("capture", {})
+fps = j.get("fps", 0)
+cap = c.get("fps") or 0
+pf = c.get("pixel_format") or "?"
+label = {"yuvs": "YUY2 未压缩", "420v": "MJPEG", "420f": "MJPEG"}.get(pf, pf)
+w, h = c.get('width'), c.get('height')
+print(f"  画面   {f'{w}x{h}' if w and h else '未打开'}  ({label})")
+print(f"  采集   {cap:.0f} fps" if isinstance(cap, float) else f"  采集   {cap}")
+print(f"  发送   {fps} fps")
+sig = "无信号（被控端关机？）" if j.get("no_signal") else "正常"
+print(f"  信号   {sig}")
+if j.get("write_ms"):
+    print(f"  写延迟 {j['write_ms']} ms")
+if j.get("last_error"):
+    print(f"  错误   {j['last_error']}")
+PYEOF
+}
+
+# ---------- 日志 ----------
+do_log() {
+  if [ ! -f "$LOG" ]; then
+    dim "    还没有日志文件"
+    return 0
+  fi
+  tail -n "${1:-40}" "$LOG"
+}
+
+# ---------- 体检 ----------
+do_check() {
+  need_python
+  printf '\n  %s设备%s\n' "$C_B" "$C_0"
+  "$PY" - <<'PYEOF'
+import sys
+sys.path.insert(0, "agent")
+import usb.core
+from q05kvm.device import _BACKEND
+
+NAME = {0x413d: "CH582F 主控", 0x345f: "MS2131 采集", 0x1a40: "内部 HUB"}
+SPEED = {1: "Low 1.5M", 2: "Full 12M", 3: "High 480M", 4: "Super 5G", 5: "Super+ 10G"}
+found = {}
+for d in usb.core.find(find_all=True, backend=_BACKEND):
+    if d.idVendor in NAME:
+        found[d.idVendor] = d
+for vid, label in NAME.items():
+    d = found.get(vid)
+    if d:
+        print(f"    ✓ {label:<12} {d.idProduct:04x}  {SPEED.get(d.speed, d.speed)}")
+    else:
+        print(f"    ✗ {label:<12} 未找到")
+
+sp = found.get(0x345f)
+print()
+if sp is None:
+    print("    采集芯片不在，检查板子是否插好")
+elif sp.speed >= 4:
+    print("    采集链路: USB3 —— 可以用 native 模式（未压缩 60fps）")
+else:
+    print("    采集链路: USB2 —— 只能跑压缩模式")
+    print("    换一根 USB3 线（Type-C 数据线）可以解锁未压缩 60fps")
+PYEOF
+
+  printf '\n  %s服务%s\n' "$C_B" "$C_0"
+  local pid; pid="$(running_pid)"
+  if [ -n "$pid" ]; then
+    ok "运行中  PID=$pid"
+    is_up && do_status
+  else
+    dim "    未运行"
+  fi
+}
+
+# ---------- 分发 ----------
+case "${1:-}" in
+  ""|auto)  do_start auto ;;
+  native|fast|safe) do_start "$1" ;;
+  max)      do_start native ;;
+  stop)     do_stop ;;
+  status)   do_status ;;
+  log)      do_log "${2:-40}" ;;
+  check)    do_check ;;
+  probe)
+    # 探测要求独占设备：必须先停掉服务，否则 lockForConfiguration 拿不到锁，
+    # 所有格式都会停在别人已经协商好的那个（通常就是 640x480）。
+    do_stop >/dev/null 2>&1 || true
+    sleep 0.8
+    need_python
+    cd "$ROOT/agent"
+    exec "$PY" -u -m q05kvm.probe ;;
+  -h|--help|help) usage ;;
+  start)    do_start "${2:-auto}" ;;
+  *) err "不认识的命令: $1"; echo; usage; exit 1 ;;
+esac

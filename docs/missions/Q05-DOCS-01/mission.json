@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "mission_id": "Q05-DOCS-01",
+  "title": "Q05 产品文档体系：docs/ 主文档 + README 收敛",
+  "objective": "按 human-owner 批准的策略 B，在 docs/ 下建立一套完整、可导航、与代码一致的中文产品文档，并把现有 README 收敛为入口与深度链接；不改产品代码、不做真机验收。",
+  "status": "closed",
+  "locale": {
+    "user": "zh-CN",
+    "artifacts": "zh-CN",
+    "code_comments": "match-file",
+    "protocol_tokens": "en",
+    "timezone": "Asia/Shanghai",
+    "date_format": "ISO-8601"
+  },
+  "repository": {
+    "provider": "github",
+    "slug": "OOOm/q05-kvm",
+    "base_ref": "main"
+  },
+  "mission_type": "refactor",
+  "risk_level": "low",
+  "autonomy": "A0",
+  "scope": {
+    "allowed_paths": [
+      "docs/README.md",
+      "docs/product",
+      "docs/getting-started.md",
+      "docs/guide",
+      "docs/architecture.md",
+      "docs/reference",
+      "docs/operations",
+      "docs/development.md",
+      "docs/faq.md",
+      "README.md",
+      "q05-kvm/README.md",
+      "q05-kvm/agent/README.md",
+      "q05-kvm/agent/BRIDGE.md",
+      "q05-kvm/agent/TERMINAL.md",
+      "q05-kvm/provision/PROVISION.md",
+      "q05-kvm/firmware/README-bInterval-patch.md",
+      "ROADMAP.md",
+      "tools/check_docs_links.py",
+      "q05-kvm/agent/tests/test_docs_links.py",
+      "docs/missions/Q05-DOCS-01"
+    ],
+    "forbidden_paths": [
+      "q05-kvm/agent/q05kvm",
+      "q05-kvm/agent/tests（test_docs_links.py 除外）",
+      "q05-kvm/firmware/*.hex",
+      "q05-kvm/firmware/SHA256.txt",
+      "q05-kvm/firmware/_broken",
+      "sessions",
+      "q05-kvm/agent/.venv",
+      "q05-kvm/attic",
+      ".github",
+      "docs/remote-ops.md",
+      "docs/HARDWARE_ASSUMPTIONS.md",
+      "docs/Q05_CODE_REVIEW_2026-12-01.*",
+      "docs/*PLAYBOOK.html",
+      "q05-kvm/RECAP.html",
+      "docs/missions/Q05-ISSUES-01",
+      "docs/missions/Q05-SHOT-01",
+      "git history rewrite",
+      "repo visibility",
+      "credentials",
+      "release"
+    ],
+    "non_goals": [
+      "改产品代码/协议/固件/CI",
+      "英文版、网站托管、GitHub Pages、发版",
+      "重写历史评审/playbook/RECAP/已关闭 mission 台账",
+      "真机验收或任何本机点击/剪贴板/截屏",
+      "把未验证能力写成既成事实"
+    ]
+  },
+  "team_manifest": {
+    "owner_agent": "ORCH-Q05-04",
+    "discovery": "DISC-Q05-03",
+    "review": "REV-Q05-03",
+    "parent_developer": "DEV-Q05-03",
+    "developer_subagents": [],
+    "max_concurrent_agents": 2,
+    "max_recursion_depth": 1,
+    "communication_topology": "owner-agent-hub",
+    "git_bus_required": true,
+    "subagents_report_to": "parent-developer",
+    "branch_policy": "single-worktree-disjoint-writers"
+  },
+  "approval": {
+    "required": true,
+    "state": "approved",
+    "approved_by": "human-owner"
+  },
+  "quality_gates": {
+    "review_required": true,
+    "ci_required": true,
+    "post_merge_required": true,
+    "commands": [
+      "python3 tools/run_tests.py --only test_docs_links --timeout 300",
+      "python3 tools/run_tests.py（全量离线 + compileall）",
+      "python3 tools/check_docs_links.py（若 Packet 决定启用）",
+      "gh pr checks <PR>（tests + secrets 两项全绿）",
+      "链接/事实核对（只读文档与代码，不做本机真机验收）"
+    ]
+  },
+  "acceptance": [
+    "docs/README.md 能按新用户/日常使用/开发者/维护者导航到全部文档；所有内部链接有效",
+    "现有 README 收敛为入口/链接/必要速查，不再重复大段内容",
+    "test_docs_links 与全量 CI（tests/secrets）全绿；可选 docs 链接校验通过",
+    "Review 对照代码/配置确认技术声明；DOC-SYNC 矩阵记录；不改变产品行为",
+    "不执行任何本机真机验收（human-owner 边界）"
+  ],
+  "created_at": "2026-12-03T03:24:17.942898+00:00"
+}

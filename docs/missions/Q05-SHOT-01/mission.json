@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "mission_id": "Q05-SHOT-01",
+  "title": "控制台截图：采集框当前帧复制到系统剪贴板",
+  "objective": "在 q05-kvm 浏览器控制台顶部工具栏新增「截图」按钮：点击后把采集框当前帧以无损 PNG（源分辨率 1920×1080）写入 macOS 系统剪贴板，可直接粘贴到其他应用；剪贴板不可用时回退下载。默认不改动 YUY2/WebGL 传输、不引入前端依赖、不重启服务。",
+  "status": "closed",
+  "locale": {
+    "user": "zh-CN",
+    "artifacts": "zh-CN",
+    "code_comments": "match-file",
+    "protocol_tokens": "en",
+    "timezone": "Asia/Shanghai",
+    "date_format": "ISO-8601"
+  },
+  "repository": {
+    "provider": "github",
+    "slug": "OOOm/q05-kvm",
+    "base_ref": "main"
+  },
+  "mission_type": "feature",
+  "risk_level": "low",
+  "autonomy": "A1",
+  "scope": {
+    "allowed_paths": [
+      "q05-kvm/agent/q05kvm/web_console.html",
+      "q05-kvm/agent/q05kvm/web.py",
+      "q05-kvm/agent/tests",
+      "q05-kvm/README.md",
+      "README.md",
+      "docs/missions/Q05-SHOT-01"
+    ],
+    "forbidden_paths": [
+      "sessions",
+      "q05-kvm/firmware",
+      "q05-kvm/agent/.venv",
+      "q05-kvm/attic",
+      "git history rewrite",
+      "repo visibility",
+      "credentials"
+    ],
+    "non_goals": [
+      "框选/区域截图",
+      "服务端保存截图文件",
+      "Mac↔Windows 跨机剪贴板通道",
+      "改动 YUY2/WebGL 传输或采集编码",
+      "引入前端依赖或构建步骤",
+      "发版、改仓库可见性、历史改写"
+    ]
+  },
+  "team_manifest": {
+    "owner_agent": "ORCH-Q05-03",
+    "discovery": "DISC-Q05-03",
+    "review": "REV-Q05-03",
+    "parent_developer": "DEV-Q05-03",
+    "developer_subagents": [],
+    "max_concurrent_agents": 2,
+    "max_recursion_depth": 1,
+    "communication_topology": "owner-agent-hub",
+    "git_bus_required": true,
+    "subagents_report_to": "parent-developer",
+    "branch_policy": "single-worktree-serial-writer"
+  },
+  "approval": {
+    "required": true,
+    "state": "approved",
+    "approved_by": "human-owner"
+  },
+  "quality_gates": {
+    "review_required": true,
+    "ci_required": true,
+    "post_merge_required": true,
+    "commands": [
+      "python3 tools/run_tests.py --only test_web --timeout 300",
+      "python3 tools/run_tests.py --only test_web_auth --timeout 300",
+      "python3 tools/run_tests.py --only test_web_console --timeout 300",
+      "python3 tools/run_tests.py（全量离线 + compileall，合并前后各一次）",
+      "gh pr checks <PR>（tests + secrets 两项全绿）",
+      "真机 E2E：页面点击「截图」后用 osascript 取回剪贴板 PNG 核对 1920×1080"
+    ]
+  },
+  "acceptance": [
+    "点击「截图」后系统剪贴板出现 1920×1080 无损 PNG，可粘贴到其他应用",
+    "剪贴板不可用时回退下载 PNG 并提示，不静默失败",
+    "前端契约测试与内联 JS node --check 通过；/frame.jpg?fmt=png 契约测试通过",
+    "test_web、test_web_auth、全量离线测试、compileall 全绿；CI 两 job 全绿",
+    "真机 E2E：刷新页面点击截图后，osascript 取回剪贴板 PNG 并核对 1920×1080"
+  ],
+  "created_at": "2026-12-02T09:34:41.294024+00:00"
+}

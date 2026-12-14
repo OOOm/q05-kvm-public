@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Q0.5 控制台</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--line:#2b3542;--fg:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--ok:#3fb950;--bad:#f85149}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;overflow:hidden}
+  #app{display:flex;flex-direction:column;height:100%;position:relative}
+  /* 工具栏常驻：放在文档流里占自己的高度，不浮在画面上，也不展开/收起 */
+  #bar{position:relative;z-index:20;flex:none;
+       display:flex;gap:10px;align-items:center;padding:0 12px;height:34px;
+       background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;
+       white-space:nowrap;overflow:hidden}
+  /* 设置栏默认收起；展开时占自己的布局空间，画面自动缩小，不会盖住画面 */
+  #panel{position:relative;z-index:19;flex:none;display:none;gap:10px;
+         align-items:center;flex-wrap:wrap;padding:8px 12px;
+         background:#1b2430;border-bottom:1px solid var(--line);font-size:13px}
+  #panel.show{display:flex}
+  #panel .grp{font-size:11px;letter-spacing:.12em;color:#5a6472;text-transform:uppercase;
+             padding-left:8px;border-left:2px solid #2b3440;margin-left:2px}
+  #panel .grp:first-child{border-left:none;padding-left:0;margin-left:0}
+  #panel .ctl{display:flex;align-items:center;gap:6px;color:#8b949e}
+  button{background:#233041;color:var(--fg);border:1px solid var(--line);border-radius:6px;
+         padding:5px 12px;cursor:pointer;font-size:13px}
+  button:hover{background:#2c3b50}
+  button.on{background:var(--accent);color:#06121f;border-color:var(--accent);font-weight:600}
+  select{background:#233041;color:var(--fg);border:1px solid var(--line);border-radius:6px;
+         padding:5px 8px;font-size:13px;cursor:pointer}
+  select:disabled{opacity:.45;cursor:default}
+  button:disabled{opacity:.45;cursor:default}
+  #dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block}
+  #dot.live{background:var(--ok)}
+  #bar .sp{margin-left:auto;color:var(--dim)}
+  /* 画面吃掉栏下面剩下的全部空间；尺寸由 flex 决定，不用 JS 算 */
+  #stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;
+         background:#000;min-height:0}
+  /* 白点黑圈光标：热点在圆心。图片加载失败时退回 crosshair */
+  #screen{max-width:100%;max-height:100%;display:block;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='3' fill='white' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") 8 8, crosshair;background:#000}
+  /* 原始模式下 canvas 自己接收鼠标（img 被清空了，盒子会塌成 0） */
+  #gcanvas{position:absolute;left:0;right:0;top:0;bottom:0;margin:auto;
+           max-width:100%;max-height:100%;display:none;background:#000;
+           cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='3' fill='white' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") 8 8, crosshair}
+  #log{margin-left:12px;color:var(--dim);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <span id="dot"></span><span id="state">未连接</span>
+    <span id="fps" style="color:#8b949e;font-family:ui-monospace,Menlo,monospace">…</span>
+    <span id="ver" style="color:#3a4450;font-family:ui-monospace,Menlo,monospace" title="页面版本">v24</span>
+    <button id="shot" type="button" title="复制采集框当前帧（源分辨率无损 PNG）">截图</button>
+    <button id="btnFocus">捕获键盘</button>
+    <button id="gear" title="显示/隐藏设置栏">设置</button>
+    <button id="keepBtn" title="每秒给被控端发一个 ScrollLock，防止自动锁屏（不会往输入框里插字符）">防锁屏</button>
+    <span id="log" style="margin-left:auto;color:#8b949e">就绪</span>
+  </div>
+
+  <div id="panel">
+    <span class="grp">输入</span>
+    <button data-combo="ctrl+alt+delete">Ctrl+Alt+Del</button>
+    <button data-combo="win+r">Win+R</button>
+    <button data-combo="alt+tab">Alt+Tab</button>
+    <button data-combo="win">Win</button>
+    <button data-combo="esc">Esc</button>
+    <label class="ctl">滚动 <input type="range" id="sens" min="30" max="300" value="100" style="width:76px">
+      <span id="sensVal">1.0x</span></label>
+
+    <span class="grp">硬件</span>
+    <label class="ctl">灯 <input type="range" id="led" min="0" max="64" value="0" style="width:76px">
+      <span id="ledVal">0</span></label>
+
+    <span class="grp">显示</span>
+    <button id="oneToOne" title="按设备像素 1:1 显示">1:1</button>
+    <label class="ctl">放大
+      <select id="fsrSel" title="关闭＝信号原样显示；其余档位＝GPU 放大并锐化">
+        <option value="off">关闭</option>
+        <option value="auto">自动（窗口）</option>
+        <option value="1080">1080p</option>
+        <option value="1440">1440p</option>
+        <option value="2160">4K</option>
+      </select>
+    </label>
+
+    <span class="grp">传输</span>
+    <button id="rawmode" title="原始 YUY2 直传 + WebGL 解码，零压缩 60fps">原始 · 零压缩</button>
+    <label class="ctl" id="qualWrap">JPEG <input type="range" id="qual" min="60" max="100" value="95" style="width:76px">
+      <span id="qualVal">95</span></label>
+  </div>
+
+
+  <div id="stage">
+    <img id="screen" alt="screen">
+    <canvas id="gcanvas"></canvas>
+  </div>
+</div>
+<script>
+(function () {
+  // 任何未捕获的异常都显示在状态栏，别再静默失败
+  window.addEventListener('error', (e) => {
+    const f = document.getElementById('fps');
+    const l = document.getElementById('log');
+    if (f) { f.textContent = 'JS-ERR'; f.style.color = '#f85149'; }
+    if (l) l.textContent = '脚本错误: ' + e.message + ' (行 ' + e.lineno + ')';
+  });
+
+  const img = document.getElementById('screen');
+  const dot = document.getElementById('dot');
+  const state = document.getElementById('state');
+  const log = document.getElementById('log');
+
+  // 服务重启后控制令牌会变：旧页面的 cookie 一律 401，刷新一次即可从 GET / 拿到新 cookie。
+  // 标记放 sessionStorage 而不是内存变量：内存标记每次 reload 都会清零，
+  // 服务真的挂了就会无限刷新。拿到一次正常 /status 后再把标记清掉，
+  // 这样下一次真正的令牌轮换仍然能自动恢复。
+  const AUTH_FLAG = 'q05.authReloaded';
+  function storageGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function storageSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+  function storageDel(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+  function reloadForAuth() {
+    if (storageGet(AUTH_FLAG) === '1') return;
+    storageSet(AUTH_FLAG, '1');
+    location.reload();
+  }
+  const panel = document.getElementById('panel');
+  // 设置栏默认收起，点「设置」切换。面板在文档流里，展开时画面自动让出
+  // 高度，所以永远盖不住画面，也不需要 JS 去算尺寸。
+  const gearBtn = document.getElementById('gear');
+  if (gearBtn) gearBtn.addEventListener('click', () => panel.classList.toggle('show'));
+
+  // 防锁屏：每秒发一个空格。状态以后端为准（定时器跑在服务端，
+  // 浏览器标签被挂起也不影响），这里只负责开关和按钮高亮。
+  const keepBtn = document.getElementById('keepBtn');
+  function paintKeep(on, sent) {
+    if (!keepBtn) return;
+    keepBtn.classList.toggle('on', on);
+    keepBtn.textContent = on ? `防锁屏·开 ${sent || 0}` : '防锁屏';
+    keepBtn.title = on
+      ? `每秒发一个 ScrollLock，已发送 ${sent || 0} 次`
+      : '每秒给被控端发一个 ScrollLock，防止自动锁屏（不会往输入框里插字符）';
+  }
+  if (keepBtn) keepBtn.addEventListener('click', () => {
+    const on = !keepBtn.classList.contains('on');
+    sendInput({ kind: 'keepalive', on });
+    paintKeep(on, 0);
+    log.textContent = on ? '防锁屏已开启：每秒一个 ScrollLock' : '防锁屏已关闭';
+  });
+
+  const btnFocus = document.getElementById('btnFocus');
+  let focused = false;
+  let hidden = false;
+
+  // ---------- 工具栏自动隐藏 ----------
+  // 元素太多会挤成好几行、白占屏幕，所以只留一行核心项，其余收进"设置"面板。
+  // 鼠标离开顶部 2.5 秒后整条工具栏收起，画面拿回全部高度。
+
+  // 把提示放在工具栏，不要浮在画面上——浮层会挡住被控端的任务栏
+  const HINT = '点画面开始控制 · Esc 释放';
+  setTimeout(() => { if (!focused) log.textContent = HINT; }, 300);
+  setTimeout(() => { if (!focused && log.textContent === HINT) log.textContent = '就绪'; }, 9000);
+
+  // JPEG 备用通道的参数（原始模式不走这里）
+  function startStream() {
+    if (rawMode) { try { img.src = ''; } catch (e) {} return; }
+    img.src = `/stream.mjpg?w=1920&q=${jpegQ}&fmt=jpg&t=${Date.now()}`;
+  }
+  img.onerror = () => {
+    // 原始模式下 img 是被刻意清空的，不是错误，别重连
+    if (rawMode) return;
+    dot.classList.remove('live');
+    state.textContent = '断开，2 秒后重连';
+    setTimeout(startStream, 2000);
+  };
+  img.onload = () => {
+    dot.classList.add('live');
+    state.textContent = '已连接';
+    applyFit();
+  };
+  // 不要在这里调用 startStream()：rawMode / jpegQ 稍后才用 let 声明，
+  // 提前访问会 TDZ 报错。启动逻辑统一放在初始化末尾。
+
+  // ---------- 坐标换算（显示尺寸 -> 原生像素）----------
+  // ---------- 原始 YUY2 + WebGL 模式 ----------
+  // 服务端不做任何编码，直接发 1920x1080x2 的 YUY2 字节（4.1MB/帧）。
+  // 这里把这块内存当作"半宽 RGBA 纹理"上传——每个纹素正好装 2 个像素的
+  // [Y0, U, Y1, V]，然后在着色器里做 YUV→RGB。全程零压缩。
+  const gcanvas = document.getElementById('gcanvas');
+  let jpegQ = parseInt(localStorage.getItem('q05.jpegQ') || '95', 10);
+  let rawMode = false;
+  let rawWs = null;
+  let rawGL = null;
+  let rawTex = null;
+  let rawDims = { w: 1920, h: 1080 };
+  let rawFrames = 0;
+  // 放大模式：'off' | 'auto' | '1080' | '1440' | '2160'
+  // 一个下拉搞定开关和档位，避免"按钮+灰掉的下拉"那种双控件耦合。
+  let fsrMode = 'off';
+  (function initFsrMode() {
+    const saved = localStorage.getItem('q05.fsrmode');
+    if (saved) {
+      fsrMode = saved;
+    } else {
+      // 兼容旧的两个键
+      const legacyOn = localStorage.getItem('q05.fsr') === '1';
+      const legacyRes = localStorage.getItem('q05.fsrres') || 'auto';
+      fsrMode = legacyOn ? legacyRes : 'off';
+    }
+    if (!['off', 'auto', '1080', '1440', '2160'].includes(fsrMode)) fsrMode = 'off';
+    localStorage.setItem('q05.fsrmode', fsrMode);
+    localStorage.removeItem('q05.fsr');
+    localStorage.removeItem('q05.fsrres');
+  })();
+  let fsrOn = fsrMode !== 'off';
+  let fsrRes = fsrMode === 'off' ? 'auto' : fsrMode;
+  const FSR_PRESETS = { '1080': [1920, 1080], '1440': [2560, 1440], '2160': [3840, 2160] };
+
+  function initRawGL() {
+    if (rawGL) return true;
+    const gl = gcanvas.getContext('webgl', { antialias: false, depth: false, alpha: false });
+    if (!gl) return false;
+    const vsSrc = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
+
+    // 直通：一个输出像素 = 一个源像素。服务端用 cv2 BGR2YUV_YUY2 产出 BT.601
+    // limited range（Y 16–235），这里展开回 full range 再做 YUV→RGB。
+    const fsBase = [
+      'precision highp float;',
+      'uniform sampler2D uTex;',
+      'uniform vec2 uDims;',
+      'void main(){',
+      '  float x = floor(gl_FragCoord.x);',
+      '  float y = floor(gl_FragCoord.y);',
+      '  float tx = floor(x * 0.5);',
+      '  float odd = mod(x, 2.0);',
+      '  vec2 uv = vec2((tx + 0.5) / (uDims.x * 0.5), (y + 0.5) / uDims.y);',
+      '  vec4 t = texture2D(uTex, uv);',
+      '  float Y = ((odd < 0.5) ? t.r : t.b) * 255.0;',
+      '  float U = t.g * 255.0 - 128.0;',
+      '  float V = t.a * 255.0 - 128.0;',
+      '  float fy = (Y - 16.0) / 219.0;',
+      '  float fu = U / 224.0;',
+      '  float fv = V / 224.0;',
+      '  float r = fy + 1.402 * fv;',
+      '  float g = fy - 0.344136 * fu - 0.714136 * fv;',
+      '  float b = fy + 1.772 * fu;',
+      '  gl_FragColor = vec4(clamp(r, 0.0, 1.0), clamp(g, 0.0, 1.0), clamp(b, 0.0, 1.0), 1.0);',
+      '}'
+    ].join('\n');
+
+    // FSR 式空间放大：Catmull-Rom 双三次 + RCAS 式对比度自适应锐化。
+    // 不用 DLSS/FSR2——那些要低分渲染缓冲 + 运动矢量 + 深度，采集卡只给成品帧。
+    const fsFSR = [
+      'precision highp float;',
+      'uniform sampler2D uTex;',
+      'uniform vec2 uSrc;',
+      'uniform vec2 uOut;',
+      'uniform float uSharp;',
+      'vec3 srcAt(vec2 sp) {',
+      '  float sx = floor(sp.x + 0.5);',
+      '  float sy = floor(sp.y + 0.5);',
+      '  float tx = floor(sx * 0.5);',
+      '  float od = mod(sx, 2.0);',
+      '  float uu = (tx + 0.5) / (uSrc.x * 0.5);',
+      '  float vv = (sy + 0.5) / uSrc.y;',
+      '  vec4 t = texture2D(uTex, vec2(uu, vv));',
+      '  float yv = ((od < 0.5) ? t.r : t.b) * 255.0;',
+      '  float ub = t.g * 255.0 - 128.0;',
+      '  float vr = t.a * 255.0 - 128.0;',
+      '  float yl = (yv - 16.0) / 219.0;',
+      '  float ul = ub / 224.0;',
+      '  float vl = vr / 224.0;',
+      '  float rr = yl + 1.402 * vl;',
+      '  float gg = yl - 0.344136 * ul - 0.714136 * vl;',
+      '  float bb = yl + 1.772 * ul;',
+      '  return clamp(vec3(rr, gg, bb), 0.0, 1.0);',
+      '}',
+      'vec4 crw(float f) {',
+      '  float f2 = f * f;',
+      '  float f3 = f2 * f;',
+      '  return vec4(-0.5 * f3 + f2 - 0.5 * f,',
+      '               1.5 * f3 - 2.5 * f2 + 1.0,',
+      '              -1.5 * f3 + 2.0 * f2 + 0.5 * f,',
+      '               0.5 * f3 - 0.5 * f2);',
+      '}',
+      'void main() {',
+      '  vec2 spc = vec2(gl_FragCoord.x * uSrc.x / uOut.x - 0.5,',
+      '                  gl_FragCoord.y * uSrc.y / uOut.y - 0.5);',
+      '  vec2 ip = floor(spc);',
+      '  vec2 fr = spc - ip;',
+      '  vec4 wx = crw(fr.x);',
+      '  vec4 wy = crw(fr.y);',
+      '  vec3 r0 = srcAt(ip + vec2(-1.0, -1.0)) * wx.x + srcAt(ip + vec2(0.0, -1.0)) * wx.y + srcAt(ip + vec2(1.0, -1.0)) * wx.z + srcAt(ip + vec2(2.0, -1.0)) * wx.w;',
+      '  vec3 r1 = srcAt(ip + vec2(-1.0,  0.0)) * wx.x + srcAt(ip + vec2(0.0,  0.0)) * wx.y + srcAt(ip + vec2(1.0,  0.0)) * wx.z + srcAt(ip + vec2(2.0,  0.0)) * wx.w;',
+      '  vec3 r2 = srcAt(ip + vec2(-1.0,  1.0)) * wx.x + srcAt(ip + vec2(0.0,  1.0)) * wx.y + srcAt(ip + vec2(1.0,  1.0)) * wx.z + srcAt(ip + vec2(2.0,  1.0)) * wx.w;',
+      '  vec3 r3 = srcAt(ip + vec2(-1.0,  2.0)) * wx.x + srcAt(ip + vec2(0.0,  2.0)) * wx.y + srcAt(ip + vec2(1.0,  2.0)) * wx.z + srcAt(ip + vec2(2.0,  2.0)) * wx.w;',
+      '  vec3 col = r0 * wy.x + r1 * wy.y + r2 * wy.z + r3 * wy.w;',
+      '  vec3 cC = srcAt(spc);',
+      '  vec3 cN = srcAt(spc + vec2(0.0, 1.0));',
+      '  vec3 cS = srcAt(spc + vec2(0.0, -1.0));',
+      '  vec3 cW = srcAt(spc + vec2(-1.0, 0.0));',
+      '  vec3 cE = srcAt(spc + vec2(1.0, 0.0));',
+      '  vec3 lum = vec3(0.299, 0.587, 0.114);',
+      '  float lC = dot(cC, lum);',
+      '  float lN = dot(cN, lum);',
+      '  float lS = dot(cS, lum);',
+      '  float lW = dot(cW, lum);',
+      '  float lE = dot(cE, lum);',
+      '  float lo = min(min(lN, lS), min(lW, lE));',
+      '  float hi = max(max(lN, lS), max(lW, lE));',
+      '  float rng = hi - lo;',
+      '  float amp = smoothstep(0.02, 0.18, rng) * (1.0 - 0.6 * smoothstep(0.35, 0.85, rng));',
+      '  float hfL = lC * 4.0 - lN - lS - lW - lE;',
+      '  float yBase = dot(col, lum);',
+      '  float yNew = clamp(yBase + hfL * (uSharp * amp), lo, hi);',
+      '  col = col + (yNew - yBase);',
+      '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+      '}'
+    ].join('\n');
+
+    function sh(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        log.textContent = '着色器编译失败: ' + gl.getShaderInfoLog(s);
+        return null;
+      }
+      return s;
+    }
+    function build(fsSrc) {
+      const v = sh(gl.VERTEX_SHADER, vsSrc);
+      const f = sh(gl.FRAGMENT_SHADER, fsSrc);
+      if (!v || !f) return null;
+      const p = gl.createProgram();
+      gl.attachShader(p, v); gl.attachShader(p, f);
+      gl.bindAttribLocation(p, 0, 'p');
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        log.textContent = '着色器链接失败: ' + gl.getProgramInfoLog(p);
+        return null;
+      }
+      return p;
+    }
+
+    const prog = build(fsBase);
+    if (!prog) return false;
+    const progFSR = build(fsFSR);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    rawTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, rawTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+    rawGL = {
+      gl, prog, progFSR,
+      uDims: gl.getUniformLocation(prog, 'uDims'),
+      uFSRSrc: progFSR ? gl.getUniformLocation(progFSR, 'uSrc') : null,
+      uFSROut: progFSR ? gl.getUniformLocation(progFSR, 'uOut') : null,
+      uFSRSharp: progFSR ? gl.getUniformLocation(progFSR, 'uSharp') : null,
+    };
+    return true;
+  }
+
+  function drawRaw(buf) {
+    const g = rawGL;
+    const gl = g.gl;
+    const W = rawDims.w, H = rawDims.h;
+    gl.viewport(0, 0, gcanvas.width, gcanvas.height);
+    gl.bindTexture(gl.TEXTURE_2D, rawTex);
+    if (!g.allocated) {
+      // 只在第一帧分配显存，之后走 texSubImage2D 覆写——省掉每帧重新分配
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W >> 1, H, 0, gl.RGBA,
+                    gl.UNSIGNED_BYTE, null);
+      g.allocated = true;
+    }
+    // 4.1MB 直接当"半宽 RGBA"传上去：每纹素 = [Y0,U,Y1,V]
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W >> 1, H, gl.RGBA,
+                     gl.UNSIGNED_BYTE, new Uint8Array(buf));
+    if (fsrOn && g.progFSR) {
+      gl.useProgram(g.progFSR);
+      gl.uniform2f(g.uFSRSrc, W, H);
+      gl.uniform2f(g.uFSROut, gcanvas.width, gcanvas.height);
+      gl.uniform1f(g.uFSRSharp, 0.22);
+    } else {
+      gl.useProgram(g.prog);
+      gl.uniform2f(g.uDims, W, H);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    rawFrames++;
+  }
+
+  // 原始模式的服务端不经过 JPEG 编码，/status 里的 fps 统计不到，
+  // 所以这里按实际收到的帧自己算。
+  setInterval(() => {
+    if (!rawMode) return;
+    const el = document.getElementById('fps');
+    if (!el) return;
+    el.textContent = rawFrames + ' fps';
+    el.style.color = rawFrames >= 50 ? '#3fb950' : rawFrames >= 25 ? '#d29922' : '#f85149';
+    rawFrames = 0;
+  }, 1000);
+
+  function connectRaw() {
+    if (rawWs) { try { rawWs.close(); } catch (e) {} }
+    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    rawWs = new WebSocket(proto + location.host + '/raw');
+    rawWs.binaryType = 'arraybuffer';
+    rawWs.onopen = () => {
+      log.textContent = '原始模式：零压缩直传';
+      dot.classList.add('live');
+      state.textContent = '已连接';
+    };
+    rawWs.onerror = () => { log.textContent = '原始通道连接失败'; };
+    rawWs.onmessage = (ev) => {
+      try { drawRaw(ev.data); } catch (e) {
+        log.textContent = '绘制失败: ' + e.message;
+      }
+    };
+    rawWs.onclose = () => {
+      if (!rawMode) return;
+      dot.classList.remove('live');
+      state.textContent = '原始通道断开';
+      setTimeout(() => { if (rawMode) connectRaw(); }, 1200);
+    };
+  }
+
+  function setRaw(on) {
+    if (on && !initRawGL()) {
+      log.textContent = 'WebGL 不可用，无法进入原始模式';
+      // 别让画面黑着：退回 JPEG 通道，起码还能看
+      startStream();
+      return;
+    }
+    rawMode = on;
+    // canvas 浮在下面显示，img 只做"透明的点击区"。
+    // 用 opacity 而不是 display:none —— 后者会让 img 不再接收鼠标事件。
+    gcanvas.style.display = on ? 'block' : 'none';
+    img.style.opacity = on ? '0' : '1';
+    const qw = document.getElementById('qualWrap');
+    if (qw) qw.style.display = on ? 'none' : 'flex';
+    if (on) {
+      // FSR 关闭时按源分辨率渲染；开启时由 applyFit 按窗口物理分辨率设
+      if (!fsrOn) { gcanvas.width = rawDims.w; gcanvas.height = rawDims.h; }
+      try { img.src = ''; } catch (e) {}   // 停掉 JPEG 流，省带宽
+      connectRaw();
+      applyFit();
+    } else {
+      if (rawWs) { try { rawWs.close(); } catch (e) {} rawWs = null; }
+      startStream();
+      applyFit();
+    }
+    localStorage.setItem('q05.raw', on ? '1' : '0');
+    const rb = document.getElementById('rawmode');
+    if (rb) {
+      rb.classList.toggle('on', on);
+      rb.textContent = on ? '原始·开' : '原始';
+    }
+  }
+
+  function activeView() { return rawMode ? gcanvas : img; }
+
+  function toNative(ev) {
+    const el = activeView();
+    const r = el.getBoundingClientRect();
+    // 坐标一律回到"源分辨率"（1920×1080）。FSR 开着时 gcanvas.width 是显示分辨率
+    // （如 3226），拿它算坐标会把点击放大 1.68 倍，鼠标就对不上了。
+    const nw = rawMode ? rawDims.w : (img.naturalWidth || 1920);
+    const nh = rawMode ? rawDims.h : (img.naturalHeight || 1080);
+    const x = Math.round((ev.clientX - r.left) / r.width * nw);
+    const y = Math.round((ev.clientY - r.top) / r.height * nh);
+    return { x: Math.max(0, Math.min(nw - 1, x)), y: Math.max(0, Math.min(nh - 1, y)) };
+  }
+
+  // ---------- 输入通道：优先 WebSocket ----------
+  // HTTP POST 每个事件一次请求，100Hz 就是每秒 100 个；
+  // 而且按下/松开可能被多线程打乱顺序。长连接天然有序。
+  let ws = null;
+  let wsReady = false;
+  let wsQueue = [];
+
+  function connectWS() {
+    try {
+      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(proto + location.host + '/ws');
+    } catch (e) { ws = null; setTimeout(connectWS, 2000); return; }
+    ws.onopen = () => {
+      wsReady = true;
+      const q = wsQueue; wsQueue = [];
+      q.forEach(m => { try { ws.send(m); } catch (e) {} });
+      log.textContent = '输入通道已连接';
+    };
+    ws.onclose = () => {
+      wsReady = false; ws = null;
+      setTimeout(connectWS, 1500);
+    };
+    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+  }
+
+  function sendInput(body) {
+    const s = JSON.stringify(body);
+    if (wsReady && ws && ws.readyState === 1) {
+      try { ws.send(s); return; } catch (e) {}
+    }
+    // 没连上就退回 HTTP（顺序不保证，但至少能用）
+    post(body);
+  }
+
+  connectWS();
+
+  async function post(body) {
+    try {
+      const r = await fetch('/input', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const j = await r.json();
+      if (!j.ok) log.textContent = '错误: ' + (j.error || '?');
+      return j;
+    } catch (e) {
+      log.textContent = '网络错误';
+    }
+  }
+
+  // ---------- 鼠标：按下 / 移动 / 松开 ----------
+  // 拖拽 = down -> 若干次带按钮位的 move -> up。
+  // 单击也用同一套：down 和 up 位置相同就是一次点击，不需要特殊分支。
+  let dragging = false, dragBtn = 1, moveTimer = null, movePos = null;
+  let rightFromMouse = false;   // 右键是否已经由 mousedown 处理过
+  
+  function postRightClick(x, y) {
+    // 双指按压可能只发 contextmenu、不发 mousedown，这里兜底补一次完整右键
+    post({ kind: 'down', x, y, button: 2 }).then(() =>
+      sendInput({ kind: 'up', x, y }));
+  }
+
+  function btnBit(ev) {
+    if (ev.button === 2) return 2;   // 右键
+    if (ev.button === 1) return 4;   // 中键
+    return 1;                        // 左键
+  }
+
+  [img, gcanvas].forEach(v => v.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    if (!focused) setFocus(true);
+    const { x, y } = toNative(ev);
+    dragging = true;
+    dragBtn = btnBit(ev);
+    rightFromMouse = (dragBtn === 2);
+    sendInput({ kind: 'down', x, y, button: dragBtn });
+    log.textContent = `按下 (${x}, ${y})`;
+  }));
+
+  // 松开必须挂在 document 上：指针拖到画面外再松手也要能收到
+  document.addEventListener('mouseup', (ev) => {
+    if (!dragging) return;
+    dragging = false;
+    rightFromMouse = false;
+    const { x, y } = toNative(ev);
+    sendInput({ kind: 'up', x, y });
+    log.textContent = `松开 (${x}, ${y})`;
+  });
+
+  [img, gcanvas].forEach(v => v.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    if (!focused) setFocus(true);
+    // mousedown 已经发过右键序列了，别重复发
+    if (rightFromMouse) return;
+    const { x, y } = toNative(ev);
+    postRightClick(x, y);
+    log.textContent = `右键 (${x}, ${y})`;
+  }));
+
+  [img, gcanvas].forEach(v => v.addEventListener('mousemove', (ev) => {
+    const { x, y } = toNative(ev);
+    movePos = { x, y };
+    if (moveTimer) return;
+    moveTimer = setTimeout(() => {
+      moveTimer = null;
+      if (!movePos) return;
+      // 拖拽时带上按键位，鼠标移动时才不会被系统当成"取消拖拽"
+      sendInput({ kind: 'move', ...movePos, buttons: dragging ? dragBtn : 0 });
+    }, 3);    // 3ms（约 330Hz）：固件已刷 bInterval=1ms 补丁，
+              //      被控端每秒能取 1000 次，这里不必再压到 8ms
+  }));
+
+  // ---------- 滚轮：累积量化 ----------
+  // 触控板一次轻扫会产生几十个 wheel 事件，每个事件都算一格的话
+  // 会飞出几十格。所以要按"滚动像素量"累积，满一格才发一格。
+  const WHEEL_STEP = 60;       // 累积 60px 滚动量 = 1 格（越小越跟手）
+  let scrollAcc = 0;           // 竖直累积
+  let scrollAccX = 0;          // 水平累积
+  let scrollAt = 0;
+  let scrollSens = parseFloat(localStorage.getItem('q05.scrollSens') || '1');
+
+  function normDelta(ev, axis) {
+    // deltaMode: 0=像素 1=行 2=页
+    const d = axis === 'x' ? ev.deltaX : ev.deltaY;
+    if (ev.deltaMode === 1) return d * 16;
+    if (ev.deltaMode === 2) return d * 800;
+    return d;
+  }
+
+  [img, gcanvas].forEach(v => v.addEventListener('wheel', (ev) => {
+    if (!focused) return;
+    ev.preventDefault();
+    const now = performance.now();
+    // 静默超过 150ms 说明是新手势：丢掉上次的残余，否则起手会突然跳一格
+    if (now - scrollAt > 150) { scrollAcc = 0; scrollAccX = 0; }
+    scrollAt = now;
+
+    const dy = normDelta(ev, 'y');
+    const dx = normDelta(ev, 'x');
+
+    // 横向为主：固件没有 AC Pan（水平滚轮），改用 Windows 通用的
+    // 「Shift + 滚轮」——浏览器/Office/资源管理器都支持。
+    if (Math.abs(dx) > Math.abs(dy) + 1) {
+      scrollAccX += dx / scrollSens;
+      let nx = Math.trunc(scrollAccX / WHEEL_STEP);
+      if (nx === 0) return;
+      nx = Math.max(-9, Math.min(9, nx));
+      scrollAccX -= nx * WHEEL_STEP;
+      // deltaX>0 是"向右"，服务端会把它转成 Shift+滚轮向下
+      sendInput({ kind: 'hscroll', amount: nx });
+      return;
+    }
+
+    scrollAcc += dy / scrollSens;
+    const step = WHEEL_STEP;
+    let notches = Math.trunc(scrollAcc / step);
+    if (notches === 0) return;
+    notches = Math.max(-9, Math.min(9, notches));   // 单次最多 9 格，服务端再分块
+    scrollAcc -= notches * step;
+    // HID 滚轮：正数向上。deltaY>0 是"向下滚"，所以要取负
+    sendInput({ kind: 'scroll', amount: -notches });
+  }, { passive: false }));
+
+  // ---------- 键盘 ----------
+  function setFocus(on) {
+    focused = on;
+    btnFocus.classList.toggle('on', on);
+    btnFocus.textContent = on ? '已捕获（Esc 释放）' : '捕获键盘';
+    log.textContent = on ? '键盘已转发到 Windows' : '键盘已释放';
+  }
+
+  const MODS = { ctrl: 'ctrlKey', shift: 'shiftKey', alt: 'altKey', meta: 'metaKey' };
+  function modsOf(ev) {
+    const m = {};
+    for (const [k, prop] of Object.entries(MODS)) m[k] = ev[prop];
+    return m;
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (!focused) return;
+    if (ev.key === 'Escape') { setFocus(false); ev.preventDefault(); return; }
+    // 阻止浏览器自己吃掉这些键
+    if (['Tab', 'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12',
+         'Backspace', ' ', 'ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)) {
+      ev.preventDefault();
+    }
+    if (hidden || ev.repeat) return;
+    sendInput({ kind: 'key', key: ev.key, code: ev.code, down: true, ...modsOf(ev) });
+    hidden = false;
+  });
+
+  window.addEventListener('keyup', (ev) => {
+    if (!focused) return;
+    sendInput({ kind: 'key', key: ev.key, code: ev.code, down: false });
+  });
+
+  // 网页失焦 / 切到别的标签时，keyup 永远收不到——被控端会以为那个键一直
+  // 按着，于是自动重复（表现为"一直在输入某个字符"）。这里补发一次全释放。
+  function releaseAllKeys() {
+    sendInput({ kind: 'release' });
+  }
+  window.addEventListener('blur', releaseAllKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAllKeys(); });
+
+  // ---------- 组合键按钮 ----------
+  document.querySelectorAll('[data-combo]').forEach(b => {
+    b.addEventListener('click', () => {
+      sendInput({ kind: 'combo', combo: b.dataset.combo });
+      log.textContent = '发送 ' + b.dataset.combo;
+    });
+  });
+
+  // ---------- 板载灯亮度 ----------
+  const led = document.getElementById('led');
+  const ledVal = document.getElementById('ledVal');
+  let ledTimer = null;
+  led.addEventListener('input', () => {
+    const v = parseInt(led.value, 10);
+    ledVal.textContent = v;
+    if (ledTimer) return;
+    ledTimer = setTimeout(() => {
+      ledTimer = null;
+      sendInput({ kind: 'rgb', r: 0, g: v, b: 0 });
+    }, 80);
+  });
+
+  // ---------- 滚动灵敏度 ----------
+  const sens = document.getElementById('sens');
+  const sensVal = document.getElementById('sensVal');
+  function applySens() {
+    scrollSens = parseInt(sens.value, 10) / 100;
+    sensVal.textContent = scrollSens.toFixed(1) + 'x';
+    localStorage.setItem('q05.scrollSens', String(scrollSens));
+  }
+  sens.value = String(Math.round(scrollSens * 100));
+  sens.addEventListener('input', applySens);
+  applySens();
+
+  // ---------- 1:1 显示 ----------
+  // Retina 屏上，1040 CSS 像素宽的区域实际是 2080 设备像素。
+  // 把 1920 宽的流铺进去 = 放大 1.08 倍 → 必糊。
+  // 1:1 模式把显示尺寸压到 自然宽/像素比，做到逐像素对应。
+  let oneToOne = localStorage.getItem('q05.oneToOne') === '1';
+  const oneBtn = document.getElementById('oneToOne');
+
+  // FSR 开启时：canvas 的 backing store 直接取窗口物理像素，
+  // 让 WebGL 一次性渲染到最终尺寸，交给合成器的不再缩放。
+  function fsrTargetSize() {
+    const dpr = window.devicePixelRatio || 1;
+    const stage = gcanvas.parentElement || document.getElementById('stage');
+    const cw = Math.max(1, (stage && stage.clientWidth) || window.innerWidth);
+    const ch = Math.max(1, (stage && stage.clientHeight) || window.innerHeight);
+    const sc = Math.min(cw / rawDims.w, ch / rawDims.h);
+    const cssW = Math.max(1, Math.round(rawDims.w * sc));
+    const cssH = Math.max(1, Math.round(rawDims.h * sc));
+    // 目标渲染分辨率：档位固定，auto 则跟随窗口物理像素（1:1 映射，最清晰）
+    const pre = FSR_PRESETS[fsrRes];
+    return {
+      cssW, cssH,
+      pw: pre ? pre[0] : Math.max(1, Math.round(cssW * dpr)),
+      ph: pre ? pre[1] : Math.max(1, Math.round(cssH * dpr)),
+    };
+  }
+
+  function applyFit() {
+    const dpr = window.devicePixelRatio || 1;
+    if (rawMode && rawGL && rawGL.progFSR && fsrOn) {
+      const t = fsrTargetSize();
+      if (gcanvas.width !== t.pw || gcanvas.height !== t.ph) {
+        gcanvas.width = t.pw;
+        gcanvas.height = t.ph;
+      }
+      gcanvas.style.width = t.cssW + 'px';
+      gcanvas.style.height = t.cssH + 'px';
+      gcanvas.style.maxWidth = 'none';
+      gcanvas.style.maxHeight = 'none';
+      oneBtn.classList.toggle('on', oneToOne);
+      return;
+    }
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    if (oneToOne && nw && nh) {
+      img.style.width = Math.round(nw / dpr) + 'px';
+      img.style.height = Math.round(nh / dpr) + 'px';
+      img.style.maxWidth = 'none';
+      img.style.maxHeight = 'none';
+    } else {
+      img.style.width = '';
+      img.style.height = '';
+      img.style.maxWidth = '100%';
+      img.style.maxHeight = '100%';
+    }
+    // canvas 跟 img 用同一套尺寸规则
+    gcanvas.style.width = img.style.width;
+    gcanvas.style.height = img.style.height;
+    gcanvas.style.maxWidth = img.style.maxWidth;
+    gcanvas.style.maxHeight = img.style.maxHeight;
+    oneBtn.classList.toggle('on', oneToOne);
+  }
+
+  function applyProfile() {
+    if (img.src) startStream();
+  }
+
+  const qual = document.getElementById('qual');
+  const qualVal = document.getElementById('qualVal');
+  let qTimer = null;
+  function applyQ() {
+    jpegQ = parseInt(qual.value, 10);
+    qualVal.textContent = String(jpegQ);
+    localStorage.setItem('q05.jpegQ', String(jpegQ));
+  }
+  qual.value = String(jpegQ);
+  qual.addEventListener('input', () => {
+    applyQ();
+    if (qTimer) return;
+    qTimer = setTimeout(() => { qTimer = null; startStream(); }, 250);
+  });
+  applyQ();
+
+  oneBtn.addEventListener('click', () => {
+    oneToOne = !oneToOne;
+    localStorage.setItem('q05.oneToOne', oneToOne ? '1' : '0');
+    applyFit();
+    log.textContent = oneToOne ? '1:1 逐像素显示' : '自适应缩放';
+  });
+  window.addEventListener('resize', applyFit);
+
+  applyProfile();
+
+  const rawBtn = document.getElementById('rawmode');
+  if (rawBtn) rawBtn.addEventListener('click', () => setRaw(!rawMode));
+
+  // 放大下拉：一个控件同时管开关和档位，选"关闭"就是原样显示。
+  function applyFsrMode(mode) {
+    fsrMode = mode;
+    localStorage.setItem('q05.fsrmode', mode);
+    fsrOn = mode !== 'off';
+    fsrRes = fsrOn ? mode : 'auto';
+    if (!rawGL || !rawGL.progFSR) {
+      if (fsrOn) log.textContent = '放大不可用：WebGL 未就绪或着色器未编译';
+      return;
+    }
+    if (rawMode) {
+      if (fsrOn) {
+        gcanvas.width = 1;      // 强制 applyFit 按新档位重建缓冲
+        gcanvas.height = 1;
+      } else {
+        gcanvas.width = rawDims.w;
+        gcanvas.height = rawDims.h;
+      }
+      applyFit();
+    }
+    const name = mode === 'off' ? '关闭'
+      : mode === 'auto' ? '自动（跟随窗口）'
+      : (mode === '2160' ? '4K' : mode + 'p');
+    log.textContent = '放大：' + name;
+  }
+
+  const fsrSel = document.getElementById('fsrSel');
+  if (fsrSel) {
+    fsrSel.value = fsrMode;
+    fsrSel.addEventListener('change', () => applyFsrMode(fsrSel.value));
+  }
+
+
+  btnFocus.addEventListener('click', () => setFocus(!focused));
+  img.tabIndex = 0;
+  img.addEventListener('click', () => { if (!focused) img.focus(); });
+
+  // 定期刷新状态 + 实时帧率
+  // 最近一次 /status 的 no_signal：截图时只用来在成功文案后加提示，
+  // 不额外请求 /status，也不据此拒绝复制。
+  let lastNoSignal = false;
+  const fpsEl = document.getElementById('fps');
+  async function poll() {
+    try {
+      const r = await fetch('/status?t=' + Date.now(), { cache: 'no-store' });
+      if (r.status === 401) { reloadForAuth(); return; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      storageDel(AUTH_FLAG);
+      lastNoSignal = !!j.no_signal;
+      if (typeof paintKeep === 'function') paintKeep(!!j.keepalive, j.keepalive_sent || 0);
+      if (j.last_error) log.textContent = '设备: ' + j.last_error;
+        // 原始模式的帧率由客户端自己统计；服务端这个数统计的是 JPEG 帧，
+        // 原始模式下恒为 0，写进来会和客户端计数器来回覆盖。
+        if (fpsEl && !rawMode) {
+        const v = j.fps || 0;
+        fpsEl.textContent = v.toFixed(1) + ' fps';
+        fpsEl.style.color = v >= 25 ? '#3fb950' : v >= 12 ? '#d29922' : '#f85149';
+      }
+    } catch (e) {
+      if (fpsEl) { fpsEl.textContent = 'ERR'; fpsEl.style.color = '#f85149'; }
+      log.textContent = '状态接口失败: ' + (e && e.message || e);
+    }
+  }
+  poll();
+  setInterval(poll, 2000);
+
+  // ---------- 截图 ----------
+  // 取服务端当前采集帧，按源分辨率编码成无损 PNG（w=0 = 不缩放），再写进
+  // 系统剪贴板；剪贴板不可用时回退下载。取图走服务端，所以原始/JPEG/放大
+  // 档位下拿到的都是同一张源分辨率图，不受显示通道影响。
+  const shotBtn = document.getElementById('shot');
+  let shotBusy = false;
+
+  // 只读 PNG 前 24 字节：magic（8 字节）+ IHDR 的宽高（offset 16–24）。
+  // 编码失败时服务端仍回 200 但 body 为空，这里会把空 blob 挡在剪贴板外面。
+  function pngSize(head) {
+    if (!head || head.byteLength < 24) throw new Error('不是 PNG');
+    const dv = new DataView(head);
+    if (dv.getUint32(0) !== 0x89504E47 || dv.getUint32(4) !== 0x0D0A1A0A) {
+      throw new Error('不是 PNG');
+    }
+    return { w: dv.getUint32(16), h: dv.getUint32(20) };
+  }
+
+  // 剪贴板缺失/被拒时的回退：下载 q05-shot-YYYYMMDD-HHmmss.png。
+  // 10 秒后再 revoke object URL——立刻 revoke 在 Safari 上可能让下载拿不到数据。
+  function downloadPng(pngP) {
+    return pngP.then((x) => {
+      const t = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const name = 'q05-shot-' + t.getFullYear() + pad(t.getMonth() + 1) + pad(t.getDate())
+        + '-' + pad(t.getHours()) + pad(t.getMinutes()) + pad(t.getSeconds()) + '.png';
+      const url = URL.createObjectURL(x.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      log.textContent = '剪贴板不可用，已下载 PNG（' + x.w + '×' + x.h + '）';
+      return x;
+    });
+  }
+
+  // 必须是非 async 函数：ClipboardItem 与 clipboard.write 都要留在点击的
+  // 同步栈里，否则 Safari 判定用户激活已丢失（NotAllowedError）。
+  function shotCurrentFrame() {
+    if (shotBusy) return;
+    shotBusy = true;
+    if (shotBtn) { shotBtn.disabled = true; shotBtn.blur(); }
+
+    const pngP = fetch('/frame.jpg?fmt=png&w=0&t=' + Date.now(), { cache: 'no-store' })
+      .then((r) => {
+        if (r.status === 401) {
+          reloadForAuth();
+          throw new Error('认证已过期，请刷新页面');
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const ct = (r.headers.get('Content-Type') || '').split(';')[0].trim();
+        if (ct !== 'image/png') throw new Error('不是 PNG（' + ct + '）');
+        return r.blob();
+      })
+      .then(async (blob) => {
+        const head = await blob.slice(0, 24).arrayBuffer();
+        const { w, h } = pngSize(head);
+        return { blob, w, h };
+      });
+
+    const okText = (x) => '已复制 ' + x.w + '×' + x.h + ' PNG'
+      + (lastNoSignal ? '（画面无信号）' : '');
+
+    let p;
+    if (navigator.clipboard && typeof navigator.clipboard.write === 'function'
+        && typeof ClipboardItem !== 'undefined') {
+      try {
+        const item = new ClipboardItem({ 'image/png': pngP.then(x => x.blob) });
+        p = navigator.clipboard.write([item]).then(
+          () => pngP.then((x) => { log.textContent = okText(x); }),
+          () => downloadPng(pngP)
+        );
+      } catch (e) {
+        p = downloadPng(pngP);
+      }
+    } else {
+      p = downloadPng(pngP);
+    }
+
+    p.catch((e) => {
+      log.textContent = '截图失败：' + ((e && e.message) || e);
+    }).finally(() => {
+      shotBusy = false;
+      if (shotBtn) shotBtn.disabled = false;
+    });
+  }
+
+  if (shotBtn) shotBtn.addEventListener('click', shotCurrentFrame);
+
+  // ---------- 启动 ----------
+  // 默认走原始模式（零压缩 60fps）；用户主动关掉过就走 JPEG 备用通道。
+  if (localStorage.getItem('q05.raw') !== '0') {
+    setRaw(true);
+  } else {
+    startStream();
+    const rb0 = document.getElementById('rawmode');
+    if (rb0) { rb0.classList.remove('on'); rb0.textContent = '原始 · 零压缩'; }
+  }
+})();
+</script>
+</body>
+</html>

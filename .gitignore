@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+q05-kvm/logs/*.log
+q05-kvm/agent/logs/
+node_modules/
+# 独立的 agent-mission-team 包，有自己的 git 仓库
+packages/

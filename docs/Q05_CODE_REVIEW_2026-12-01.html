@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q05 近场 KVM 代码审核报告</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23102033'/%3E%3Cpath d='M18 18h28v28H18z' fill='none' stroke='%23ef7659' stroke-width='5'/%3E%3Cpath d='M27 27h10v10H27z' fill='%23fffdf8'/%3E%3C/svg%3E">
+<style>
+:root{--ink:#17202b;--muted:#657181;--paper:#fffdf8;--bg:#e9e5dc;--nav:#102033;--nav2:#162b43;--line:#d8d2c6;--accent:#c4472d;--accent-soft:#f7e4dd;--code:#eef2f5}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(circle at 20% 0%,#f8f5ed 0,var(--bg) 42%,#ddd8cd 100%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.78}
+a{color:inherit}.layout{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:100vh;max-width:1440px;margin:0 auto;background:var(--paper);box-shadow:0 30px 90px rgba(27,35,45,.18)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:linear-gradient(155deg,var(--nav),var(--nav2));color:#d9e4ef;padding:34px 28px}
+.brand{font-size:11px;line-height:1.4;letter-spacing:.18em;text-transform:uppercase;color:#86a1ba;margin-bottom:12px}.brand strong{display:block;font-size:20px;letter-spacing:.04em;color:#fff;margin-top:8px}
+.side-count{display:flex;gap:20px;margin:26px 0 30px;padding:17px 0;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12)}.side-count div{display:flex;flex-direction:column}.side-count b{font-size:22px;color:#fff}.side-count span{font-size:11px;color:#8ea6bc;letter-spacing:.08em}
+.toc-label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#7893aa;margin-bottom:10px}.toc a{display:block;text-decoration:none;color:#b9cad9;font-size:13px;line-height:1.45;padding:9px 11px;border-left:2px solid transparent;border-radius:0 6px 6px 0;transition:.18s}.toc a:hover,.toc a.active{color:#fff;background:rgba(255,255,255,.08);border-left-color:#ef7659}
+.note{margin-top:28px;padding:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);font-size:12px;color:#9fb2c4;line-height:1.6}
+main{min-width:0;padding:54px clamp(28px,5vw,74px) 80px}.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:34px}.eyebrow{display:flex;justify-content:space-between;align-items:center;gap:16px;color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.print-btn{border:1px solid #c9c2b6;background:#fff;color:#384453;border-radius:7px;padding:8px 14px;font:inherit;font-size:12px;cursor:pointer}.print-btn:hover{border-color:var(--accent);color:var(--accent)}
+h1{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:clamp(35px,5vw,58px);line-height:1.16;letter-spacing:-.025em;margin:24px 0 10px;font-weight:700}.subtitle{margin:0 0 26px;color:var(--muted);font-size:17px;max-width:760px}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0}.stat{padding:11px 16px;background:#f5f1e9;border:1px solid #e1dbcf;border-radius:8px;min-width:104px}.stat b{display:block;font-size:24px;line-height:1.1}.stat span{font-size:11px;color:var(--muted);letter-spacing:.08em}.stat.critical{border-color:#efb5a8;background:#fff0ec}.stat.critical b{color:#a72d1b}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}.meta-item{background:#fff;padding:13px 16px;min-width:0}.meta-item>span{display:block;color:#8a7d6c;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}.meta-item div{font-size:13px;line-height:1.55;word-break:break-word}.meta-item:last-child:nth-child(odd){grid-column:1/-1}
+article{max-width:980px}h2{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:30px;line-height:1.28;margin:62px 0 20px;padding-bottom:12px;border-bottom:2px solid var(--ink);scroll-margin-top:20px}h3{font-size:20px;line-height:1.45;margin:38px 0 12px;padding-left:13px;border-left:4px solid var(--accent);scroll-margin-top:20px}h4{font-size:16px;line-height:1.5;margin:28px 0 10px;color:#243343;letter-spacing:.01em}p{margin:12px 0 16px;color:#303b48}blockquote{margin:20px 0;padding:16px 20px;background:#f7f2e8;border-left:4px solid #d48806;border-radius:0 8px 8px 0}blockquote p{margin:0;color:#3d4650}
+ul,ol{margin:14px 0 20px;padding-left:28px}li{margin:7px 0;padding-left:3px}strong{color:#101923}.code-wrap{margin:18px 0 22px}
+code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:.88em;background:var(--code);border:1px solid #dbe2e8;padding:.12em .36em;border-radius:4px;white-space:break-spaces}pre{margin:0;background:#111d2b;color:#dce9f5;border-radius:9px;padding:18px 20px;overflow:auto;line-height:1.65;border:1px solid #0b1520}pre code{background:none;border:0;padding:0;color:inherit;font-size:13px;white-space:pre}
+.table-wrap{overflow-x:auto;margin:20px 0 28px;border:1px solid var(--line);border-radius:10px;background:#fff}table{width:100%;border-collapse:collapse;min-width:700px;font-size:14px}th{text-align:left;background:#f2eee6;color:#5d5549;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:12px 14px;border-bottom:1px solid var(--line)}td{padding:12px 14px;border-bottom:1px solid #ece7dd;vertical-align:top;line-height:1.55}td:first-child{white-space:nowrap;font-weight:600;color:#4d5867}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#fcf8f1}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.6;letter-spacing:.04em;white-space:nowrap}.badge.p1{background:#fee4e2;color:#a72d1b}.badge.p2{background:#fef0c7;color:#8d4a06}.badge.p3{background:#e4eefc;color:#22569b}
+hr{border:0;height:1px;background:var(--line);margin:34px 0}.callout{padding:14px 18px;border-radius:7px}.callout.warning{background:#fff5da;border-left:4px solid #d48806}.suggestion-label{color:var(--accent)}
+.section-number{color:var(--accent)}.footer{margin-top:70px;color:#8a8175;font-size:12px;text-align:center}
+@media(max-width:900px){.layout{display:block}aside{position:relative;height:auto;padding:24px}main{padding:34px 22px 60px}.toc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}.toc a{padding:7px 9px}.note{display:none}.meta{grid-template-columns:1fr}h1{font-size:40px}}
+@media(max-width:560px){.eyebrow{align-items:flex-start}.stats{display:grid;grid-template-columns:repeat(2,1fr)}.stat{min-width:0}.toc{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:34px}h2{font-size:25px}h3{font-size:18px}}
+@media print{@page{size:A4;margin:16mm}body{background:#fff;font-size:10.5pt}.layout{display:block;max-width:none;box-shadow:none}aside,.print-btn{display:none}main{padding:0}.hero{padding-bottom:16px;margin-bottom:20px}h1{font-size:30pt}.meta{grid-template-columns:1fr 1fr}.stats{display:none}article{max-width:none}h2{font-size:18pt;margin-top:28px;break-after:avoid}h3{font-size:13pt;break-after:avoid}.table-wrap,pre,.meta{break-inside:avoid}tr,.meta-item{break-inside:avoid}.code-wrap{break-inside:avoid}a{text-decoration:none}.footer{display:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">Q05 · Near-field KVM<strong>代码审核报告</strong></div>
+    <div class="side-count"><div><b>12</b><span>问题</span></div><div><b>5</b><span>P1</span></div><div><b>7</b><span>其他风险</span></div></div>
+    <div class="toc-label">报告目录</div>
+    <nav class="toc"><a href="#section-1">1. 结论摘要</a>
+<a href="#section-2">2. 问题总表</a>
+<a href="#section-3">3. 安全问题</a>
+<a href="#section-4">4. 功能与正确性问题</a>
+<a href="#section-5">5. 已确认正常的部分</a>
+<a href="#section-6">6. 测试与验证结果</a>
+<a href="#section-7">7. 建议的修复顺序</a>
+<a href="#section-8">8. 验收标准</a>
+<a href="#section-9">9. 代码质量与工程化评价</a>
+<a href="#section-10">10. 开源产品化路线图</a>
+<a href="#section-11">11. 最终判断</a></nav>
+    <div class="note">审核基线<br><strong style="color:#dce9f5">58e75c1</strong><br><br>本文件为自包含 HTML，可离线查看、搜索或打印为 PDF。</div>
+  </aside>
+  <main>
+    <header class="hero">
+      <div class="eyebrow"><span>Code Review · 2026.12.01</span><button class="print-btn" onclick="window.print()">打印 / 导出 PDF</button></div>
+      <h1>Q05 近场 KVM 代码审核报告</h1>
+      <p class="subtitle">安全性、正确性、依赖交付与测试覆盖的工程审核结论。</p>
+      <div class="stats"><div class="stat critical"><b>12</b><span>问题总数</span></div><div class="stat critical"><b>5</b><span>P1 高优先级</span></div><div class="stat"><b>6</b><span>P2 中优先级</span></div><div class="stat"><b>1</b><span>P3 改进项</span></div></div>
+      <div class="meta"><div class="meta-item"><span>审核日期</span><div>2026-12-01  </div></div>
+<div class="meta-item"><span>审核基线</span><div><code>58e75c1 chore: 整理并上传 Q05 近场 KVM 项目</code>  </div></div>
+<div class="meta-item"><span>工作区状态</span><div>审核开始时工作树干净并与 <code>origin/main</code> 同步；本报告是本次唯一新增文件  </div></div>
+<div class="meta-item"><span>审核范围</span><div><code>q05-kvm/agent</code>、<code>q05-kvm/webclient</code>、<code>q05-kvm/kvm</code>、固件脚本、配置准备脚本、测试、依赖与主要文档  </div></div>
+<div class="meta-item"><span>未覆盖</span><div>固件 C 源码本体、真实 Windows 主机上的端到端操作、外部邮件桥接项目的源码</div></div></div>
+    </header>
+    <article><h2 id="section-1">1. 结论摘要</h2>
+<p>项目的整体分层是清楚的：USB 输入驱动、视频采集、本地 Web 控制台、Agent 工具层、OCR/终端/二维码通道相互独立，关键协议有离线回归测试，异常路径也有不少工程化处理。当前主控制台 <code>q05kvm.web</code> 的接口测试、键盘状态机、拖拽、OCR 定位、终端帧协议等测试均通过。</p>
+<p>但当前版本仍不适合在“其他人可访问的电脑”或“可被恶意网页打开的浏览器”中长期无人值守运行。主要风险是：</p>
+<ol>
+<li>本地 Web 控制接口没有认证和来源校验，网页可绕过同源策略向本机 KVM 发送输入。</li>
+<li>Git 历史中的会话日志曾包含大量类似 API key 的高熵字符串；删掉当前文件不会清除历史。</li>
+<li>Windows 端 <code>ASK</code> 自然语言模板使用 <code>shell=True</code>，现有 <code>list2cmdline</code> 转义不能阻止 <code>&amp;</code>、<code>|</code>、<code>&gt;</code> 等命令分隔符。</li>
+<li>仓库中仍保留的独立 WebUSB 客户端有致命 JavaScript 语法错误，按 README 的旧使用方式打开时页面不会初始化。</li>
+<li><code>requirements.txt</code> 缺少原生 AVFoundation 采集和二维码路径的直接依赖，干净环境按 README 安装后可能无法启动 native 模式。</li>
+</ol>
+<p>建议先完成第 7 节中的 P1 修复，再开展长时间无人值守 Agent 测试。</p>
+<h3 id="detail-11">严重级别</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>级别</th><th>含义</th></tr></thead><tbody>
+<tr><td>P0</td><td>已发生严重数据或凭据泄露，需立即处置</td></tr>
+<tr><td>P1</td><td>高概率造成未授权控制、命令执行、核心功能不可用或凭据泄露</td></tr>
+<tr><td>P2</td><td>会破坏特定功能、长期稳定性或交付可重复性</td></tr>
+<tr><td>P3</td><td>文档、维护性、可观测性或非阻断性改进</td></tr>
+</tbody></table></div>
+<hr>
+<h2 id="section-2">2. 问题总表</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>级别</th><th>问题</th><th>影响</th><th>位置</th></tr></thead><tbody>
+<tr><td>SEC-01</td><td><span class="badge p1">P1</span></td><td>Web 输入接口缺少认证和 Origin 校验</td><td>任意网页可尝试控制本机 KVM</td><td><code>q05kvm/web.py:534</code>、<code>:599</code>、<code>:724</code></td></tr>
+<tr><td>SEC-02</td><td><span class="badge p1">P1</span></td><td>旧提交会话日志含疑似 API key</td><td>凭据可能已随远端提交泄露</td><td>Git 历史 <code>HEAD^</code> 中的 <code>sessions/*.jsonl</code></td></tr>
+<tr><td>SEC-03</td><td><span class="badge p1">P1</span></td><td>Windows <code>ASK</code> 可被 shell 元字符注入</td><td>越出预期 CLI Agent 模板执行额外命令</td><td><code>windows/kvm_repl.py:70</code>、<code>:105</code></td></tr>
+<tr><td>BUG-01</td><td><span class="badge p1">P1</span></td><td>独立 WebUSB 客户端存在重复函数声明</td><td>JavaScript 整体无法加载</td><td><code>attic/webclient-webusb/js/app.js:357</code>、<code>:414</code></td></tr>
+<tr><td>REL-01</td><td><span class="badge p1">P1</span></td><td><code>requirements.txt</code> 缺少直接依赖</td><td>干净环境 native/二维码路径失败</td><td><code>agent/requirements.txt</code></td></tr>
+<tr><td>BUG-02</td><td><span class="badge p2">P2</span></td><td>独立 WebUSB 客户端相对鼠标和符号输入错误</td><td>即使修复语法，功能仍不正确</td><td><code>attic/webclient-webusb/js/app.js:235</code>、<code>kbd.js:276</code></td></tr>
+<tr><td>REL-02</td><td><span class="badge p2">P2</span></td><td>USB 写入超时后重放原报文</td><td>单击、双击、字符可能重复</td><td><code>q05kvm/device.py:123</code></td></tr>
+<tr><td>REL-03</td><td><span class="badge p2">P2</span></td><td>多步移动丢失按键位且不更新当前位置</td><td>API 拖拽失效，后续滚轮可能跳位置</td><td><code>q05kvm/device.py:305</code>、<code>:355</code></td></tr>
+<tr><td>REL-04</td><td><span class="badge p2">P2</span></td><td>AVFoundation 帧率看门狗与目标帧率耦合错误</td><td>非 60fps 配置会反复“自愈”，实际帧率不受请求控制</td><td><code>q05kvm/avf.py:202</code>、<code>:248</code></td></tr>
+<tr><td>SEC-04</td><td><span class="badge p2">P2</span></td><td>Agent 的危险操作确认只写在提示词里</td><td>模型仍可直接执行删除、关机等动作</td><td><code>agent/run_agent.py:35</code>、<code>:114</code></td></tr>
+<tr><td>QUA-01</td><td><span class="badge p2">P2</span></td><td>测试无统一入口和 CI，前端语法未被覆盖</td><td>回归可持续漏过</td><td><code>agent/tests/</code></td></tr>
+<tr><td>QUA-02</td><td><span class="badge p3">P3</span></td><td>固件清单和文档存在可重复性/一致性缺口</td><td>下载辅助工具与固件时缺少完整来源校验</td><td><code>firmware/SHA256.txt</code>、主要 README</td></tr>
+</tbody></table></div>
+<hr>
+<h2 id="section-3">3. 安全问题</h2>
+<h3 id="detail-38">SEC-01：本地 Web 控制台没有认证和 Origin 校验</h3>
+<p><strong>级别：P1</strong></p>
+<p><code>q05kvm.web</code> 默认只监听 <code>127.0.0.1</code>，但这不构成浏览器来源保护。当前实现直接接受任意来源的 <code>/input</code> POST 和 <code>/ws</code> WebSocket：</p>
+<ul>
+<li><code>_ws_accept()</code> 只读取 <code>Sec-WebSocket-Key</code> 并返回 <code>101</code>，没有检查 <code>Origin</code>、<code>Host</code>、握手方法或认证信息。</li>
+<li><code>/input</code> 没有 CSRF token、会话 token 或 Content-Type 强制校验。</li>
+<li>WebSocket 可触发键盘、组合键、重置 MCU、USB 路由切换等高风险动作。</li>
+</ul>
+<p>浏览器网页可以主动向 <code>127.0.0.1</code> 发起请求；同源策略会阻止网页读取普通响应，但不能阻止 WebSocket 发送数据，也不完全阻止简单 POST。若用户启动时使用 <code>--host 0.0.0.0</code>，风险会从“本机跨站请求”扩大为局域网暴露。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>服务启动时生成随机一次性会话 token，页面和 WebSocket 都必须携带 token。</li>
+<li>校验 <code>Origin</code>，默认只允许同端口页面；不要仅判断字符串包含 <code>localhost</code>。</li>
+<li><code>/input</code> 强制 <code>application/json</code>，并校验 CSRF token。</li>
+<li>默认绑定 loopback；非 loopback 监听必须显式传入高风险开关并启用强认证。</li>
+<li>增加测试：伪造 <code>Origin</code>、错误 token、跨站 POST、跨站 WebSocket 均应被拒绝。</li>
+</ol>
+<h3 id="detail-55">SEC-02：Git 历史中的会话日志含疑似 API key</h3>
+<p><strong>级别：P1</strong></p>
+<p>当前 <code>HEAD</code> 已从版本库移除了大部分会话日志，但上一提交 <code>HEAD^</code> 的 4 个 <code>sessions/*.jsonl</code> 文件中，用常见密钥形态正则匹配到了 72 处类似 <code>sk-...</code> 的高熵字符串。无法仅凭模式证明每个字符串都是有效密钥，但应按“可能已泄露”处理。</p>
+<p class="callout warning">当前远端为 GitHub 仓库。删除最新提交中的文件、加入 <code>.gitignore</code> 或改写文本都不会自动从旧提交和远端对象库中删除内容。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>检查匹配字符串对应的服务，立即轮换所有可能真实存在的 API key、邮箱密码、授权码和桥接 secret。</li>
+<li>将 <code>sessions/</code> 从版本库和后续提交中排除；大体积会话另存于加密归档。</li>
+<li>按实际远端访问范围决定是否使用 <code>git filter-repo</code> 或 BFG 清除历史，并协调所有协作者重新克隆。</li>
+<li>加入提交前密钥扫描和 CI 扫描。</li>
+<li>在轮换前不要假定“仓库是私有的”即可安全。</li>
+</ol>
+<h3 id="detail-67">SEC-03：Windows <code>ASK</code> 模板存在 shell 注入</h3>
+<p><strong>级别：P1</strong></p>
+<p>Windows 路径把自然语言 payload 交给：</p>
+<div class="code-wrap"><pre><code class="language-python">return subprocess.list2cmdline([text])</code></pre></div>
+<p>然后把完整模板交给：</p>
+<div class="code-wrap"><pre><code class="language-python">subprocess.run(command, shell=True, ...)</code></pre></div>
+<p><code>list2cmdline</code> 只处理 Windows 参数化规则，不会把 <code>&amp;</code>、<code>|</code>、<code>&gt;</code> 等 <code>cmd.exe</code> 元字符视为必须转义的内容。本地验证结果为：</p>
+<div class="code-wrap"><pre><code class="language-text">hello&amp;calc   =&gt; hello&amp;calc
+hello|calc   =&gt; hello|calc
+hello&gt;out.txt =&gt; hello&gt;out.txt</code></pre></div>
+<p>因此 <code>ASK 7 调研 A&amp;B</code> 这类正常文本可能改变命令结构；恶意输入可越出 <code>--agent-cmd</code> 的目标 CLI，执行额外命令。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>不要把“命令行字符串”作为最终执行单位。将 <code>--agent-cmd</code> 定义为可执行文件和参数模板，使用 <code>subprocess.run([exe, *args], shell=False)</code>。</li>
+<li>若必须经过 shell，单独实现并测试 Windows <code>cmd.exe</code> 转义，不要依赖 <code>list2cmdline</code>。</li>
+<li>对 <code>RUN</code> 保留明确的高风险开关；对 <code>ASK</code> 施加可执行文件白名单。</li>
+<li>增加包含 <code>&amp;</code>、<code>|</code>、<code>&lt;</code>、<code>&gt;</code>、<code>^</code>、<code>%</code>、双引号和换行的 Windows 集成测试。</li>
+</ol>
+<h3 id="detail-83">SEC-04：危险动作确认没有技术强制</h3>
+<p><strong>级别：P2</strong></p>
+<p><code>run_agent.py</code> 的系统提示要求“关机、删除、格式化、关闭安全软件前向用户确认”，但主循环收到模型工具调用后会直接执行 <code>kit.call()</code>。没有审批回调、危险词拦截、二次确认、动作预算或可撤销操作层。提示词不能作为安全边界。</p>
+<p>此外，<code>Toolkit.call()</code> 以任意公开属性动态分派，而不是按 <code>tool_specs()</code> 的工具白名单分派。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>建立明确的 <code>ACTION_POLICY</code>：只读、普通输入、危险输入三级。</li>
+<li>危险动作在执行前进入阻塞式人工确认，确认结果应绑定具体动作参数和有效期。</li>
+<li><code>Toolkit.call()</code> 只允许调用预定义工具集合。</li>
+<li>记录动作前后截图、工具参数、执行结果和人工批准人，形成审计轨迹。</li>
+</ol>
+<hr>
+<h2 id="section-4">4. 功能与正确性问题</h2>
+<h3 id="detail-96">BUG-01：独立 WebUSB 客户端存在致命 JavaScript 语法错误</h3>
+<p><strong>级别：P1（该子系统不可用）</strong></p>
+<p><code>attic/webclient-webusb/js/app.js</code> 中 <code>startCamera</code> 在第 357 行完整定义后，第 414 行又被重复声明，且第二次声明没有函数体。使用 Node 做纯语法检查时直接失败：</p>
+<div class="code-wrap"><pre><code class="language-text">SyntaxError: Identifier 'startCamera' has already been declared</code></pre></div>
+<p>这会让整个模块无法执行。当前 <code>./kvm</code> 启动的是 Python Web 控制台 <code>q05kvm/web_console.html</code>，所以主入口不一定受影响；但 <code>q05-kvm/README.md</code> 仍记录了独立 WebUSB 客户端的使用方式，因此该交付物当前不可用。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>如果独立客户端已废弃，删除该目录或明确标记不支持，并从 README 移除使用说明。</li>
+<li>如果仍需保留，删除重复声明并修复后续问题。</li>
+<li>将 <code>node --check</code> 加入前端测试和 CI。</li>
+</ol>
+<h3 id="detail-107">BUG-02：独立 WebUSB 客户端还有相对鼠标和符号输入错误</h3>
+<p><strong>级别：P2</strong></p>
+<p>修复语法错误后，该客户端仍有两处确定的行为错误：</p>
+<ul>
+<li><code>setMouseMode(&quot;rel&quot;)</code> 把 <code>mouse.relMode</code> 设置为 <code>false</code>，与 UI 显示和函数意图相反。</li>
+<li><code>typeText()</code> 只对“大小写变化”的字符加 Shift；<code>?</code>、<code>:</code>、<code>_</code>、<code>+</code>、<code>!</code>、<code>(</code> 等符号不会获得 Shift，粘贴时会输出错误字符。</li>
+</ul>
+<p>这意味着两套前端已经产生显著行为漂移，而主控制台已经实现了物理键位转发和正确的修饰键状态机。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<p>优先保留一套前端。若保留独立 WebUSB 客户端，应复用或移植主控制台的物理键位映射、修饰键注册顺序和焦点释放逻辑。</p>
+<h3 id="detail-117">REL-01：<code>requirements.txt</code> 不是完整可安装依赖</h3>
+<p><strong>级别：P1</strong></p>
+<p><code>agent/requirements.txt</code> 只有 7 个包，但源码还直接使用或导入：</p>
+<ul>
+<li><code>AVFoundation</code>、<code>CoreMedia</code>、<code>dispatch</code>：native 视频采集。</li>
+<li><code>qrcode</code>：光学二维码生成。</li>
+<li><code>Pillow</code>：JPEG 4:2:2 编码和占位图字体。</li>
+</ul>
+<p><code>pyobjc-framework-Vision</code> 的依赖链包含 Cocoa、Quartz 和 CoreML，但不包含 AVFoundation、CoreMedia 或 libdispatch。干净环境执行 README 的：</p>
+<div class="code-wrap"><pre><code class="language-bash">pip install -r requirements.txt
+./kvm native</code></pre></div>
+<p>可能在 AVFoundation 导入阶段失败。当前 <code>.venv</code> 由于安装了锁文件中的完整依赖，测试无法暴露这一问题。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>把直接依赖写入 <code>requirements.txt</code>，包括 AVFoundation、CoreMedia、libdispatch、Pillow 和 qrcode。</li>
+<li>README 默认安装 <code>requirements.lock.txt</code>，开发环境可另用更宽松的范围文件。</li>
+<li>在全新虚拟环境中运行至少：编译检查、全部测试、<code>./kvm --help</code>、native 后端导入检查。</li>
+</ol>
+<h3 id="detail-134">REL-02：USB 掉线自愈可能重复非幂等动作</h3>
+<p><strong>级别：P2</strong></p>
+<p><code>KVM._send()</code> 遇到任意 <code>USBError</code> 时会重连并重新发送同一个报文。USB 超时不等于数据一定未送达：主机可能在超时前已把点击、按键或文本字符送入设备。重放可能造成：</p>
+<ul>
+<li>单击变双击。</li>
+<li>一次字符输入变两次。</li>
+<li>松键报文重复或与后续动作乱序。</li>
+</ul>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ol>
+<li>区分 <code>No such device</code>、bus reset 等“句柄已失效”错误和写入超时。</li>
+<li>只在确认报文未提交且动作可安全重放时重试。</li>
+<li>对点击、文本、删除、组合键等非幂等动作默认返回失败，由上层重新观察屏幕后决定是否重试。</li>
+</ol>
+<h3 id="detail-148">REL-03：多步移动丢失按键位且当前位置状态不一致</h3>
+<p><strong>级别：P2</strong></p>
+<p><code>KVM.move(..., steps&gt;1, buttons != 0)</code> 的接口文档声称可“按住某个键在移动”，但循环内固定发送 <code>buttons=0</code>。同时，多步移动和 <code>drag()</code> 直接调用 <code>_send()</code>，没有更新 <code>_pos</code>。</p>
+<p>后果：</p>
+<ul>
+<li>多步拖拽实际变成普通移动。</li>
+<li>拖拽结束后执行滚轮，可能携带旧坐标，导致光标跳回早先位置。</li>
+</ul>
+<p>现有滚动测试只覆盖单步 <code>move()</code>，没有覆盖该组合路径。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ul>
+<li>所有鼠标报文统一经 <code>_send_at()</code> 或一个负责更新位置状态的内部函数发送。</li>
+<li>多步插值保留 <code>buttons</code>。</li>
+<li>增加“多步拖动后立即滚动”“drag 后点击、滚动”的回归测试。</li>
+</ul>
+<h3 id="detail-163">REL-04：AVFoundation 帧率看门狗与目标帧率耦合错误</h3>
+<p><strong>级别：P2</strong></p>
+<p>看门狗固定使用 <code>measured &lt; 45.0</code> 判断降频，而 <code>web.py</code> 允许通过 <code>--fps</code> 配置目标帧率。若用户以 30fps 启动未压缩采集，看门狗每轮都会判定“掉帧”并重复重设格式。</p>
+<p>同时，<code>_pick_format()</code> 先选出接近目标帧率的 range，随后 <code>_apply_format_while_running()</code> 使用该 range 的 <code>minFrameDuration()</code>；这个值是该 range 的最大帧率，而不是调用方请求的帧率。因此 30fps 请求可能实际被设为 60fps。</p>
+<p class="suggestion-label"><strong>建议：</strong></p>
+<ul>
+<li>看门狗阈值由 <code>self.fps</code> 推导，例如低于目标的 75% 才触发。</li>
+<li>明确支持“只接受设备列出的精确帧时长”；若目标不在支持列表中，启动时应失败或显式回退。</li>
+<li>用伪造的 supported range 覆盖 30/50/60fps 选型和看门狗测试。</li>
+</ul>
+<hr>
+<h2 id="section-5">5. 已确认正常的部分</h2>
+<p>以下行为经过静态阅读或自动测试确认：</p>
+<ul>
+<li>Python 源码通过 <code>compileall</code>。</li>
+<li>主控制台内联 JavaScript 通过语法解析。</li>
+<li>Windows 端独立 JS 文件通过 <code>node --check</code>。</li>
+<li>键盘修饰键先注册、再按主键、先松主键、最后清修饰位的状态机测试通过。</li>
+<li>主控制台 WebSocket/HTTP 输入、点击、拖拽、滚轮和状态接口的 47 项测试通过。</li>
+<li>Vision OCR 定位、ROI 坐标映射和等待条件测试通过。</li>
+<li>终端帧哈希、分页、缺失行重传与聊天窗口哨兵仿真的测试通过。</li>
+<li>HID 补丁固件哈希与 <code>firmware/SHA256.txt</code> 一致。</li>
+<li>当前 <code>HEAD</code> 已不再跟踪 <code>node_modules</code>，<code>.gitignore</code> 已加入该规则。</li>
+<li>当前 <code>HEAD</code> 的已跟踪文件未再次命中本次使用的 API key 形态扫描规则。</li>
+</ul>
+<hr>
+<h2 id="section-6">6. 测试与验证结果</h2>
+<h3 id="detail-190">自动测试</h3>
+<p>仓库没有安装 pytest，测试采用独立的 Python 脚本入口。逐个运行 <code>agent/tests/test_*.py</code> 后，全部现有测试脚本通过；其中：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>测试</th><th>结果</th></tr></thead><tbody>
+<tr><td><code>test_web.py</code></td><td>47 项通过</td></tr>
+<tr><td><code>test_vision.py</code></td><td>22 项通过</td></tr>
+<tr><td><code>test_combo.py</code></td><td>18 项通过</td></tr>
+<tr><td><code>test_js_contract.py</code></td><td>26 项通过</td></tr>
+<tr><td><code>test_kbdferry.py</code></td><td>18 项通过</td></tr>
+<tr><td><code>test_qrxfer.py</code></td><td>23 项通过</td></tr>
+<tr><td><code>test_scroll.py</code></td><td>14 项通过</td></tr>
+<tr><td><code>test_link_sim.py</code></td><td>6 个场景通过</td></tr>
+<tr><td><code>test_offline.py</code></td><td>通过</td></tr>
+<tr><td><code>test_repl_e2e.py</code></td><td>通过</td></tr>
+</tbody></table></div>
+<p>Vision OCR 和聊天通道仿真在受限环境中首次运行失败；在正常 macOS 图形环境中重新运行后通过。因此这些失败属于执行环境限制，不作为代码缺陷。</p>
+<h3 id="detail-206">静态检查</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>检查</th><th>结果</th></tr></thead><tbody>
+<tr><td><code>python -m compileall -q q05kvm</code></td><td>通过</td></tr>
+<tr><td>主控制台 HTML 内联 JavaScript 解析</td><td>通过</td></tr>
+<tr><td><code>agent/windows/*.js</code> 语法检查</td><td>通过</td></tr>
+<tr><td><code>attic/webclient-webusb/js/app.js</code> 语法检查</td><td><strong>失败</strong></td></tr>
+<tr><td>HID 补丁固件 SHA-256</td><td>与清单一致</td></tr>
+<tr><td>bInterval 固件、<code>wchisp</code> SHA-256</td><td>可计算，但未纳入清单</td></tr>
+</tbody></table></div>
+<h3 id="detail-216">未能验证</h3>
+<ul>
+<li>未在真实 Windows 主机上执行恶意 <code>ASK</code> payload；结论来自 <code>shell=True</code> 与本地参数格式化结果。</li>
+<li>未重新构建固件；仓库不包含完整固件源码目录。</li>
+<li>未进行 12 小时以上的 USB 热插拔、睡眠唤醒、摄像头降频与 WebSocket 断连稳定性测试。</li>
+<li>未用全新虚拟环境执行 <code>pip install</code>，避免网络依赖；依赖缺口由导入关系确认。</li>
+</ul>
+<hr>
+<h2 id="section-7">7. 建议的修复顺序</h2>
+<h3 id="detail-225">第一批：外部使用前必须完成</h3>
+<ol>
+<li>轮换并清理历史中的可能凭据，停止把会话日志纳入 Git。</li>
+<li>给 Web 控制台加入会话 token、Origin 校验和跨站测试。</li>
+<li>将 Windows <code>ASK</code> 改为 <code>shell=False</code> 的参数化执行，增加注入测试。</li>
+<li>修复或删除独立 WebUSB 客户端。</li>
+<li>补齐 Python 直接依赖，并在干净环境验证安装。</li>
+</ol>
+<h3 id="detail-233">第二批：稳定性和正确性</h3>
+<ol>
+<li>修正多步移动、拖拽位置状态和 USB 超时重放策略。</li>
+<li>修正 AVFoundation 目标帧率选择与看门狗阈值。</li>
+<li>为 Agent 增加技术层面的危险动作审批。</li>
+<li>增加统一测试入口和 CI：Python 编译、全部测试、Node 语法、依赖安装。</li>
+</ol>
+<h3 id="detail-240">第三批：交付质量</h3>
+<ol>
+<li>把 bInterval 固件、HIDpatch 固件、<code>wchisp</code> 和构建脚本纳入同一份可验证清单。</li>
+<li>记录 <code>wchisp</code> 上游版本或 commit，并说明二进制来源。</li>
+<li>将 36MB 会话日志和大体积素材移出主代码仓库，或改用带 LFS/发布附件的交付方式。</li>
+<li>统一 README 中的工具数量、路径、启动入口和当前/废弃前端说明。</li>
+</ol>
+<hr>
+<h2 id="section-8">8. 验收标准</h2>
+<p>完成修复后，建议至少满足以下条件：</p>
+<ul>
+<li>伪造 Origin、无 token WebSocket 和跨站 <code>/input</code> 均返回拒绝。</li>
+<li>Windows <code>ASK</code> 输入包含所有 <code>cmd.exe</code> 元字符时仍只调用目标 CLI。</li>
+<li><code>node --check</code> 对仓库内所有正式发布 JS 通过；废弃前端已删除或不再链接。</li>
+<li>新建虚拟环境只使用文档指定依赖即可启动 native 模式和二维码测试。</li>
+<li>USB 超时不会自动重放点击和文本；多步拖动保持按键位且后续滚轮坐标不漂移。</li>
+<li>30fps、50fps、60fps 三种 AVFoundation 配置有自动测试，看门狗不会对预期帧率反复触发。</li>
+<li>CI 可在一次命令中运行全部离线测试，并将结果作为合并门槛。</li>
+</ul>
+<hr>
+<h2 id="section-9">9. 代码质量与工程化评价</h2>
+<h3 id="quality-summary">总体结论</h3>
+<p><strong>作为个人硬件原型，代码质量处于中上水平；作为可长期交付、多人维护的产品，工程化成熟度处于中等偏下水平。</strong></p>
+<p>项目已经具备完整系统形态：硬件驱动、视频采集、本地控制台、Agent 工具层、OCR、终端帧协议和光学通道都有实际实现与针对性测试。它明显高于一次性硬件 Demo，但也还没有形成产品级的质量门槛、安全边界和发布流程。</p>
+<p>以下评分用于确定改进优先级，不代表精确量化：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>维度</th><th>评分（10 分制）</th><th>评价</th></tr></thead><tbody>
+<tr><td>业务实现质量</td><td>7.5</td><td>协议、键鼠状态机、采集链路和异常场景处理较扎实</td></tr>
+<tr><td>架构清晰度</td><td>7.0</td><td>驱动、采集、Web、Agent、OCR 分层明确</td></tr>
+<tr><td>测试质量</td><td>6.5</td><td>测试数量和针对性不错，但缺少统一入口与 CI</td></tr>
+<tr><td>安全工程</td><td>3.5</td><td>Web 控制面无认证、命令注入、历史凭据风险</td></tr>
+<tr><td>可维护性</td><td>5.5</td><td>两套前端并存且已经漂移，部分文件体量过大</td></tr>
+<tr><td>发布与可重复构建</td><td>5.0</td><td>依赖定义不完整，固件和工具校验链不完整</td></tr>
+<tr><td>运维稳定性</td><td>6.0</td><td>有状态接口、重连和看门狗，但缺少长稳测试与严谨的重试语义</td></tr>
+</tbody></table></div>
+<p>更合适的定位是：<strong>工程质量不错的个人硬件原型，已经具备产品化基础，但还没有达到产品级工程标准。</strong></p>
+<h3 id="quality-strengths">已有优势</h3>
+<ol>
+<li><strong>形成了完整系统，而不是脚本堆叠。</strong> 驱动、采集、控制台、Agent 和通信协议之间有清晰职责边界。</li>
+<li><strong>真实硬件问题沉淀充分。</strong> 修饰键注册顺序、最短按键保持时间、无信号检测、USB 重新认领和原始帧广播都来自实际链路问题。</li>
+<li><strong>核心测试针对性强。</strong> 组合键、滚轮、拖拽顺序、OCR 坐标、终端帧校验和二维码传输都有行为级测试。</li>
+<li><strong>注释具备维护价值。</strong> 大量注释解释了硬件约束和“为什么这样做”，有利于后续排障。</li>
+<li><strong>主控制台已经具备工程雏形。</strong> 输入状态机、多标签页帧共享、断线重连和状态接口已经形成稳定主链路。</li>
+</ol>
+<h3 id="quality-gaps">工程化短板</h3>
+<ol>
+<li><strong>双前端导致实现漂移。</strong> 主控制台持续更新，旧 WebUSB 客户端已出现致命语法错误和输入逻辑错误。</li>
+<li><strong>缺少统一工程门槛。</strong> 没有统一测试入口、CI、格式化、Lint、类型检查、覆盖率要求和依赖审计。</li>
+<li><strong>安全边界不足。</strong> 本地 Web API 缺少来源校验，Windows <code>ASK</code> 存在命令注入，危险 Agent 动作只有提示词约束。</li>
+<li><strong>发布不可完全复现。</strong> 依赖文件与锁文件不一致且缺少直接依赖；固件和烧录工具没有完整统一校验。</li>
+<li><strong>重试语义不严谨。</strong> USB 超时后直接重放点击或字符，可能导致非幂等动作重复。</li>
+<li><strong>部分模块职责过多。</strong> <code>web.py</code>、主控制台 HTML 和旧版 <code>app.js</code> 都承担了协议、状态、界面和编排等多重职责。</li>
+<li><strong>长期稳定性证据不足。</strong> 当前更接近“目标机器验证可用”，还没有充分覆盖热插拔、休眠唤醒、多标签页和长时间断连恢复。</li>
+</ol>
+<h3 id="quality-next">进一步建议</h3>
+<h3 id="quality-0-2">0–2 周：先建立安全底线</h3>
+<ol>
+<li>完成凭据轮换、Git 历史处置和持续密钥扫描。</li>
+<li>为 Web 控制面加入会话 token、Origin/Host 校验和跨站测试。</li>
+<li>将 Windows <code>ASK</code> 改为参数化调用，禁止不可信文本进入 shell。</li>
+<li>明确只保留一套前端，删除或冻结旧 WebUSB 客户端。</li>
+<li>修正依赖清单，在干净虚拟环境完成一次从零安装验证。</li>
+</ol>
+<h3 id="quality-2-6">2–6 周：建立自动化质量门</h3>
+<ol>
+<li>增加统一的 <code>make check</code> 或等价入口，一条命令执行编译、Python 测试、Node 语法、依赖检查和密钥扫描。</li>
+<li>引入 <code>pytest</code>、覆盖率报告、<code>ruff</code> 和 JavaScript Lint；对输入协议、状态机和发布脚本逐步启用类型检查。</li>
+<li>增加 CI，至少覆盖 macOS 主链路测试和 Linux/Windows 纯逻辑测试。</li>
+<li>为真实硬件测试建立分级：提交前离线测试、每日冒烟测试、每周长稳测试。</li>
+<li>把依赖和锁文件纳入自动一致性检查，并使用 SBOM 或依赖清单记录供应链信息。</li>
+</ol>
+<h3 id="quality-1-3">1–3 个月：收敛架构和可靠性</h3>
+<ol>
+<li>将 <code>web.py</code> 按 HTTP 服务、WebSocket 输入、视频流、设备状态和配置拆成独立模块。</li>
+<li>为 KVM 输入增加动作队列和统一执行器，明确幂等动作、非幂等动作、超时和重试规则。</li>
+<li>建立 Agent 动作策略层，按只读、普通输入和危险动作分级审批。</li>
+<li>增加结构化日志，至少记录动作 ID、耗时、设备状态、重连次数和错误分类。</li>
+<li>建立 12 小时稳定性测试：USB 热插拔、睡眠唤醒、摄像头降帧、多个原始帧客户端和 WebSocket 断线恢复。</li>
+<li>为正式发布建立版本号、完整校验和、构建环境说明和发布说明。</li>
+</ol>
+<h3 id="quality-principle">推进原则</h3>
+<p>不建议推倒重写。当前主要问题是<strong>边界、门禁和交付流程</strong>，而不是核心协议方向错误。更合适的路径是保留已经验证过的主链路，冻结和删除重复实现，再把安全、测试、依赖和发布逐步收敛为可重复的工程流程。</p>
+<hr>
+<h2 id="section-10">10. 开源产品化路线图</h2>
+<h3 id="product-position">10.1 产品定位</h3>
+<p>项目应从“支持多种 KVM 硬件的通用平台”收敛为一个有明确场景的开源产品：</p>
+<blockquote>
+<p>在 macOS 上通过本地应用或网页，用一根 USB3 线控制不安装任何软件的 Windows 主机，并支持进入 BIOS、装机、蓝屏和开机自检等场景。</p>
+</blockquote>
+<p>“目标机零安装”“近场低延迟”“能进入 BIOS”是核心差异化。网络远程控制、手机控制、虚拟 U 盘、蓝牙键鼠和多设备集群不应成为 v1.0 的阻塞项。</p>
+<h3 id="product-matrix">10.2 支持矩阵与产品边界</h3>
+<p>首次公开版本应明确写出支持范围，避免用户把“某台机器验证成功”理解成“所有环境都支持”。</p>
+<div class="table-wrap"><table>
+<thead><tr><th>项目</th><th>v0.x / v1.0 建议</th></tr></thead><tbody>
+<tr><td>控制端</td><td>macOS Apple Silicon；发布前确定最低系统版本</td></tr>
+<tr><td>浏览器控制</td><td>最新两个稳定版 Chrome / Edge / Chromium</td></tr>
+<tr><td>被控端</td><td>Windows 10 / 11 的明确版本范围</td></tr>
+<tr><td>硬件</td><td>固定的 Q0.5 板卡版本和采集芯片组合</td></tr>
+<tr><td>USB 链路</td><td>USB3 数据线；USB2 仅作为降级模式</td></tr>
+<tr><td>固件</td><td>明确 HID 补丁和 bInterval 补丁对应的固件版本</td></tr>
+<tr><td>输入</td><td>键鼠、组合键、滚轮、拖拽和横向滚动</td></tr>
+<tr><td>视频</td><td>明确 native / fast / safe 模式和实测帧率</td></tr>
+</tbody></table></div>
+<p>首版非目标：</p>
+<ul>
+<li>Linux、Android、iOS 控制端。</li>
+<li>互联网远程访问和多用户共享控制。</li>
+<li>手机直连 BLE 键鼠。</li>
+<li>虚拟 U 盘和 ISO 挂载。</li>
+<li>自动适配所有 UVC 采集卡。</li>
+<li>无人工确认的全自主高风险操作。</li>
+</ul>
+<h3 id="product-first-run">10.3 首次使用体验</h3>
+<p>产品的首次使用路径应尽量接近：</p>
+<div class="code-wrap"><pre><code class="language-text">下载发布包
+→ 连接硬件
+→ 授权摄像头
+→ 打开应用
+→ 连接 KVM
+→ 点击画面开始控制</code></pre></div>
+<p>不能让普通用户先创建虚拟环境、安装 Python 依赖或手工修改脚本。开发模式可以保留命令行，但正式发布至少应提供 macOS 启动器、<code>.app</code> 或经过验证的安装脚本。</p>
+<p>首次使用文档必须覆盖：</p>
+<ul>
+<li>设备接线图。</li>
+<li>USB3 线材识别。</li>
+<li>摄像头和辅助功能权限。</li>
+<li>固件版本确认。</li>
+<li>Windows 没有画面时的 <code>Win + P</code> 处理。</li>
+<li>键鼠无响应时的等待、重连和复位流程。</li>
+<li>如何安全地释放键盘和鼠标。</li>
+</ul>
+<h3 id="product-release-gates">10.4 开源发布前置条件</h3>
+<p>在公开发布正式版本前，必须完成许可证和安全审计：</p>
+<ol>
+<li>确认项目自有代码的 <code>LICENSE</code>。</li>
+<li>逐一确认 WebClient、固件、烧录工具和第三方依赖的许可证。</li>
+<li>确认固件二进制是否可以再分发，以及必须附带哪些声明。</li>
+<li>记录固件对应的上游版本、commit、构建方式和修改内容。</li>
+<li>检查项目名称、板卡名称、Logo 和商标使用方式，明确“非官方兼容项目”。</li>
+<li>建立 <code>SECURITY.md</code>，提供非公开漏洞报告渠道。</li>
+<li>完成 Web 控制面认证、Origin 校验和 Windows 命令隔离。</li>
+<li>清理 Git 历史中的会话日志和可能凭据。</li>
+</ol>
+<p>许可证审计完成前，不应把当前二进制直接标记为正式稳定版。</p>
+<h3 id="product-roadmap">10.5 三阶段实施路线</h3>
+<h4 id="product-phase-1">第一阶段：0–2 周，确定产品边界</h4>
+<p>目标是形成一份可审阅的产品基线：</p>
+<ul>
+<li>编写产品定义、目标用户、支持矩阵和非目标。</li>
+<li>冻结重复前端，只保留一套正式实现。</li>
+<li>确定需要支持的 macOS、Windows、Q0.5 和固件组合。</li>
+<li>建立威胁模型，列出本地网页控制、屏幕隐私和危险动作风险。</li>
+<li>完成许可证、固件来源、商标和第三方依赖审计。</li>
+<li>补齐依赖清单，验证全新环境安装。</li>
+<li>生成密钥扫描报告并处理历史凭据。</li>
+</ul>
+<p>阶段产物：</p>
+<div class="code-wrap"><pre><code class="language-text">docs/product-scope.md
+docs/hardware-matrix.md
+docs/threat-model.md
+LICENSE
+SECURITY.md</code></pre></div>
+<h4 id="product-phase-2">第二阶段：2–6 周，从“能运行”变成“别人也能运行”</h4>
+<p>目标是让非开发者可以独立完成安装、首次连接和基本排障：</p>
+<ul>
+<li>提供 macOS 启动器、<code>.app</code> 或经过验证的一键安装方式。</li>
+<li>建立统一 <code>make check</code> 或等价质量入口。</li>
+<li>引入 Python 测试、覆盖率、Lint、类型检查、JS 语法和依赖检查。</li>
+<li>增加 CI，并区分离线测试、硬件冒烟测试和长稳测试。</li>
+<li>为控制面增加 token、Origin/Host 校验和跨站测试。</li>
+<li>将 Windows <code>ASK</code> 改为参数化命令调用。</li>
+<li>增加一键诊断包：版本、固件版本、设备速度、采集格式、最近日志和错误摘要。</li>
+<li>建立硬件兼容性矩阵和故障排查文档。</li>
+<li>补齐 <code>CONTRIBUTING.md</code>、Issue 模板和 Pull Request 模板。</li>
+</ul>
+<blockquote><p>阶段完成标准：一台从未安装过本项目的 Mac，按照文档在 10 分钟内完成首次控制。</p></blockquote>
+<h4 id="product-phase-3">第三阶段：6–12 周，发布公开 Beta</h4>
+<p>目标是形成可下载、可追踪、可维护的开源发行版：</p>
+<ul>
+<li>使用版本化 Release 发布源码和安装资产。</li>
+<li>为安装包、固件和烧录工具生成完整 SHA-256 清单。</li>
+<li>输出 SBOM 或依赖清单。</li>
+<li>提供版本升级、固件恢复和回滚说明。</li>
+<li>建立硬件兼容性社区报告模板。</li>
+<li>整理协议文档、设备状态说明和开发者架构文档。</li>
+<li>建立固定的发布节奏和变更日志。</li>
+<li>为安全漏洞建立私密披露和修复流程。</li>
+</ul>
+<p>建议版本节奏：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>版本</th><th>定位</th><th>核心门槛</th></tr></thead><tbody>
+<tr><td><code>v0.1.0</code></td><td>开发者预览</td><td>只声明已验证的硬件组合</td></tr>
+<tr><td><code>v0.3.0</code></td><td>工程 Beta</td><td>安全边界、安装器和自动测试完成</td></tr>
+<tr><td><code>v0.5.0</code></td><td>公开 Beta</td><td>完整文档、诊断工具和兼容矩阵</td></tr>
+<tr><td><code>v1.0.0</code></td><td>稳定版</td><td>支持矩阵明确，协议和配置具备兼容承诺</td></tr>
+</tbody></table></div>
+<h3 id="product-assets">10.6 发布资产</h3>
+<p>每次正式 Release 至少应包含：</p>
+<ul>
+<li>源码归档。</li>
+<li>macOS 可执行包或安装器。</li>
+<li>支持的固件和烧录工具。</li>
+<li>安装包、固件和工具的 SHA-256。</li>
+<li>支持的 macOS、Windows、硬件和固件组合。</li>
+<li>变更说明、已知问题和安全问题修复说明。</li>
+<li>从旧版本升级的方法。</li>
+<li>设备恢复和版本回滚步骤。</li>
+<li>第三方许可证与 NOTICE 文件。</li>
+</ul>
+<p>固件或安装包发生变化时必须生成新的版本和校验和，不能覆盖旧 Release。</p>
+<h3 id="product-community">10.7 社区与维护机制</h3>
+<p>社区入口应围绕具体工作设计，而不只是接收“功能建议”：</p>
+<ul>
+<li><code>good first issue</code>：文档修正、错误提示、纯逻辑测试和示例补充。</li>
+<li><code>hardware-report</code>：板卡版本、USB 速度、芯片信息、系统版本和日志。</li>
+<li><code>compatibility</code>：不同 Mac、Windows、显示器和线材组合的验证结果。</li>
+<li><code>security</code>：私密漏洞报告，不允许在公开 Issue 中披露未修复漏洞。</li>
+<li><code>protocol</code>：协议变更必须附带文档、兼容性说明和回归测试。</li>
+<li><code>hardware-test</code>：贡献代码时说明在哪些真实设备组合上验证过。</li>
+</ul>
+<p>维护规则应明确：</p>
+<ul>
+<li>哪些组合是正式支持。</li>
+<li>哪些组合是实验性支持。</li>
+<li>哪些功能不在首版范围。</li>
+<li>安全修复的响应目标。</li>
+<li>新贡献需要通过的自动检查和人工验收。</li>
+</ul>
+<h3 id="product-v1">10.8 v1.0 验收指标</h3>
+<p>建议用可验证指标判断项目是否真正达到产品级：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>指标</th><th>v1.0 目标</th></tr></thead><tbody>
+<tr><td>全新 Mac 首次连接</td><td>成功率至少 80%，目标 90% 以上</td></tr>
+<tr><td>首次安装与连接</td><td>中位时间不超过 5 分钟</td></tr>
+<tr><td>安装方式</td><td>不要求用户手工创建虚拟环境</td></tr>
+<tr><td>安全</td><td>无未处理的 P1 问题</td></tr>
+<tr><td>连续运行</td><td>8–12 小时后键鼠、视频和重连仍正常</td></tr>
+<tr><td>故障恢复</td><td>USB 拔插、睡眠唤醒和摄像头降帧有明确恢复路径</td></tr>
+<tr><td>发布追溯</td><td>安装包、固件和工具均可通过版本与校验和追溯</td></tr>
+<tr><td>第三方排障</td><td>非维护者能根据文档定位常见故障</td></tr>
+<tr><td>自动质量门</td><td>CI 能阻止失败测试、JS 语法错误和已知密钥进入主分支</td></tr>
+</tbody></table></div>
+<h3 id="product-principles">10.9 推进原则</h3>
+<p>开源产品化不等于增加功能数量，也不等于把仓库公开。真正的产品化过程是：</p>
+<ol>
+<li>把已验证的主链路变成可重复安装和运行的交付物。</li>
+<li>把安全边界、异常恢复和支持流程变成代码与文档中的硬约束。</li>
+<li>把测试、依赖、构建和发布变成自动执行的质量门。</li>
+<li>把协议、兼容范围和维护边界公开，使社区能够安全参与。</li>
+</ol>
+<p>当前最值得优先完成的三份文档是：</p>
+<ol>
+<li><strong>产品定义与支持矩阵</strong>：明确承诺支持什么，不承诺什么。</li>
+<li><strong>威胁模型与安全检查表</strong>：明确控制面和危险动作的边界。</li>
+<li><strong>90 天开源发布路线图</strong>：把开发、文档、安全、发布和社区工作放在同一张表里。</li>
+</ol>
+<h3 id="product-post-v1">10.10 Post-v1 计划</h3>
+<h4 id="product-android-webusb">Android USB-OTG / WebUSB 控制端</h4>
+<p><strong>Owner 决策（2026-12-01）：不进入 v1，列入 v1 之后的产品研究计划。</strong></p>
+<p>未来目标是让 Chromium Android 设备通过 USB-OTG 直接访问 KVM 输入设备，不依赖 Mac 上的 Python 服务。这里需要同时解决：</p>
+<ul>
+<li>Android 浏览器和设备的 WebUSB 支持范围。</li>
+<li>固件是否提供 BOS 描述符和 WebUSB Platform Capability。</li>
+<li>WebUSB 只能覆盖输入控制，视频仍需单独验证 <code>getUserMedia</code>、外置摄像头或 MJPEG 通路。</li>
+<li>设备授权、拔插、重连、后台切换和 Android USB Host 兼容性。</li>
+<li>使用主控制台已经验证过的物理键位、修饰键、6KRO 和鼠标状态模型重新实现，而不是修补旧分叉。</li>
+</ul>
+<p>当前 <code>q05-kvm/webclient/</code> 只作为未来研究参考。v1 不修复、不发布、不承诺支持这条路径。Post-v1 实施前必须先完成产品稳定、固件可行性、Android 设备矩阵和视频通路验证。</p>
+<h4 id="product-release-pace">当前公开节奏</h4>
+<p><strong>Owner 决策（2026-12-01）：项目暂时保持私有，先把代码审核 Issue 处理完，再恢复开源发布计划。</strong></p>
+<ul>
+<li>#1–#12 的关键安全和正确性问题优先于公开仓库。</li>
+<li>隐私会话记录清理继续保留，但在当前阶段搁置。</li>
+<li>在仓库转为公开或发布正式开源版本前，必须重新执行隐私记录审计、当前树清理和历史处置决策。</li>
+<li>当前仓库的私有状态不等于允许把新的私人会话、凭据或敏感截图提交进代码树。</li>
+<li>Android/WebUSB 继续作为 Post-v1 计划，不阻塞当前问题处理。</li>
+</ul>
+<hr>
+<h2 id="section-11">11. 最终判断</h2>
+<p>该项目作为个人近场 KVM 原型，代码投入、故障分析和离线测试质量明显高于常见的硬件 Demo。主控制台的输入状态机、无信号占位、多客户端原始帧共享、OCR 定位和终端帧协议都具备继续演进的工程基础。</p>
+<p>当前最重要的不是继续增加功能，而是先把安全边界和交付可重复性补齐。尤其是 Web 控制面来源校验、Windows Agent 命令隔离、历史凭据处置和独立前端废弃/修复，应视为外部使用前的硬门槛。</p><div class="footer">Q05 近场 KVM · 代码审核报告</div></article>
+  </main>
+</div>
+<script>
+const links=[...document.querySelectorAll('.toc a')];
+const byId=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+const obs=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){links.forEach(a=>a.classList.remove('active'));const a=byId.get(e.target.id);if(a)a.classList.add('active');}}},{rootMargin:'-8% 0px -78% 0px'});
+document.querySelectorAll('article h2[id]').forEach(h=>obs.observe(h));
+</script>
+</body>
+</html>

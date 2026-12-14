@@ -1,0 +1,11 @@
+{
+  "name": "q05-qr-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4",
+    "qrcode-generator": "^2.0.4"
+  }
+}

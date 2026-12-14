@@ -1,0 +1,113 @@
+/* ==========================================================================
+   KVM Card Mini — Web Client — Dark Theme
+   ========================================================================== */
+
+:root {
+  --bg:        #121218;
+  --bg2:       #1a1a24;
+  --bg3:       #282836;
+  --fg:        #e0e0e0;
+  --fg2:       #888;
+  --accent:    #4da6ff;
+  --accent2:   #3388ee;
+  --danger:    #e05555;
+  --success:   #4caf50;
+  --warn:      #cc9933;
+  --radius:    5px;
+  --font:      system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); overflow: hidden; }
+
+#\$main { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+/* Video */
+#\$videoContainer { flex: 1; position: relative; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+#\$monitor { width: 100%; height: 100%; object-fit: contain; background: #0a0a10; outline: none; }
+#\$mjpeg { display: none; width: 100%; height: 100%; object-fit: contain; background: #0a0a10; }
+#\$monitor.capture-active { cursor: crosshair; }
+#\$overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: var(--fg2); font-size: 1.1rem; pointer-events: none; text-align: center; }
+#\$overlay.hidden { display: none; }
+
+/* Toolbar */
+#\$toolbar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--bg2); border-top: 1px solid var(--bg3); flex-wrap: wrap; min-height: 36px; }
+.toolbar-group { display: flex; align-items: center; gap: 3px; }
+.sep { color: var(--bg3); font-size: 0.8rem; user-select: none; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 10px; border: 1px solid var(--bg3); border-radius: var(--radius); background: var(--bg3); color: var(--fg); font-size: 0.75rem; cursor: pointer; white-space: nowrap; transition: all 0.15s; user-select: none; gap: 3px; }
+.btn:hover { background: #383848; }
+.btn:active { background: #484860; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn-primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
+.btn-primary:hover { background: var(--accent); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: #e06666; }
+.btn-sm { padding: 3px 7px; font-size: 0.68rem; }
+.btn.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.toggle-on { color: var(--success); border-color: var(--success); }
+.toggle-off { color: var(--fg2); border-color: var(--bg3); opacity: 0.6; }
+.hidden { display: none !important; }
+
+/* Camera selector */
+.cam-select { padding: 3px 6px; border: 1px solid var(--bg3); border-radius: var(--radius); background: var(--bg); color: var(--fg); font-size: 0.7rem; max-width: 160px; cursor: pointer; }
+.cam-select option { background: var(--bg2); color: var(--fg); }
+
+/* Special Keys Panel */
+#\$keyPanel { display: none; padding: 6px 8px; background: var(--bg2); border-top: 1px solid var(--bg3); gap: 4px; }
+#\$keyPanel.visible { display: flex; flex-direction: column; }
+.key-row { display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; }
+.key-btn { padding: 8px 12px; min-width: 38px; border: 1px solid var(--bg3); border-radius: var(--radius); background: var(--bg3); color: var(--fg); font-size: 0.73rem; cursor: pointer; user-select: none; touch-action: manipulation; }
+.key-btn:active { background: var(--accent2); }
+.key-btn.mod-btn { border-color: var(--accent); color: var(--accent); }
+
+/* Inline clipboard (in toolbar) */
+.clip-inline { flex: 2; min-width: 100px; max-width: 260px; padding: 3px 6px; border: 1px solid var(--bg3); border-radius: var(--radius); background: var(--bg); color: var(--fg); font-size: 0.7rem; font-family: monospace; resize: none; height: 26px; line-height: 1.3; }
+.clip-inline::placeholder { color: var(--fg2); }
+
+/* Status Bar */
+#\$bottombar { padding: 4px 8px; background: var(--bg2); border-top: 1px solid var(--bg3); }
+#\$statusRow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.7rem; }
+.stat-group { display: flex; align-items: center; gap: 3px; }
+.stat-label { color: var(--fg2); }
+.stat-val { font-weight: 500; }
+.stat-on { color: var(--success); }
+.stat-off { color: var(--fg2); opacity: 0.5; }
+.status-disconnected { color: var(--fg2); }
+.status-connecting   { color: var(--warn); }
+.status-connected    { color: var(--success); }
+.status-error        { color: var(--danger); }
+
+/* LEDs */
+.led { display: inline-block; font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: var(--bg3); color: var(--fg2); font-weight: 700; transition: all 0.2s; }
+.led.on { background: var(--success); color: #000; }
+
+/* Modifier indicators */
+.mod { display: inline-block; font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: var(--bg3); color: var(--fg2); font-weight: 600; transition: all 0.2s; }
+.mod.on { background: var(--accent2); color: #fff; }
+
+/* RGB */
+.extras-group { display: flex; align-items: center; gap: 2px; }
+#\$rgbColor { width: 20px; height: 20px; border: none; border-radius: 3px; cursor: pointer; padding: 0; background: none; }
+
+/* Debug Panel */
+.debug-panel { display: none; padding: 6px 8px; background: #0a0a0f; border-top: 1px solid var(--bg3); font-family: monospace; font-size: 0.62rem; line-height: 1.5; color: #8f8; max-height: 160px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+.debug-panel.visible { display: block; }
+.debug-line { padding: 1px 0; }
+.debug-line.warn { color: #fa0; }
+.debug-line.err  { color: #f55; }
+
+/* Fullscreen */
+#\$main:fullscreen #\$toolbar,
+#\$main:fullscreen #\$bottombar { opacity: 0; transition: opacity 0.3s; }
+#\$main:fullscreen:hover #\$toolbar,
+#\$main:fullscreen:hover #\$bottombar { opacity: 1; }
+
+/* Responsive */
+@media (max-width: 600px) {
+  #\$toolbar { gap: 3px; padding: 3px 5px; }
+  .btn { padding: 3px 7px; font-size: 0.68rem; }
+  #\$bottombar { padding: 3px 5px; font-size: 0.65rem; }
+  .key-btn { padding: 9px 11px; font-size: 0.75rem; }
+}

@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "mission_id": "Q05-ISSUES-01",
+  "title": "清空 Q05 代码评审 issue 队列（#1 #5 #10 #6 #7 #8 #9 #11）",
+  "objective": "在 OOOm/q05-kvm 上按批准批次完成并关闭 8 个代码评审 issue：#1 控制面认证、#5 依赖可复现、#10 一键测试与 CI 门禁、#6 USB 写超时幂等、#7 鼠标状态模型、#8 AVFoundation FPS、#9 危险动作审批、#11 发布清单。#3 保持 DEFER，#13 保持 Post-v1 不实现。",
+  "status": "closed",
+  "locale": {
+    "user": "zh-CN",
+    "artifacts": "zh-CN",
+    "code_comments": "match-file",
+    "protocol_tokens": "en",
+    "timezone": "Asia/Shanghai",
+    "date_format": "ISO-8601"
+  },
+  "repository": {
+    "provider": "github",
+    "slug": "OOOm/q05-kvm",
+    "base_ref": "main"
+  },
+  "mission_type": "bugfix",
+  "risk_level": "medium",
+  "autonomy": "A2",
+  "scope": {
+    "allowed_paths": [
+      "q05-kvm",
+      "docs",
+      ".github",
+      "tools",
+      "README.md",
+      "ROADMAP.md"
+    ],
+    "forbidden_paths": [
+      "sessions",
+      "q05-kvm/firmware/*.hex",
+      "q05-kvm/agent/.venv",
+      "git history rewrite",
+      "repo visibility",
+      "credentials"
+    ],
+    "non_goals": [
+      "sessions/ 与会话历史清理（#3 业主已延期，发布前硬门槛）",
+      "Android/WebUSB 客户端重建（#13 Post-v1）",
+      "改写 git 历史、修改仓库可见性、轮换凭据",
+      "恢复远程访问模式或新增 --allow-remote",
+      "需要真机硬件的 E2E（无硬件时只跑离线测试并在 PR 注明）"
+    ]
+  },
+  "team_manifest": {
+    "owner_agent": "ORCH-Q05-02",
+    "discovery": "DISC-Q05-02",
+    "review": "REV-Q05-02",
+    "parent_developer": "DEV-Q05-02",
+    "developer_subagents": [
+      {
+        "id": "DEV-Q05-02-SUB-1",
+        "role": "narrow-task-implementer"
+      }
+    ],
+    "max_concurrent_agents": 3,
+    "max_recursion_depth": 1,
+    "communication_topology": "owner-agent-hub",
+    "git_bus_required": true,
+    "subagents_report_to": "parent-developer",
+    "branch_policy": "isolated-worktrees"
+  },
+  "approval": {
+    "required": true,
+    "state": "approved",
+    "approved_by": "human-owner"
+  },
+  "quality_gates": {
+    "review_required": true,
+    "ci_required": false,
+    "post_merge_required": true,
+    "commands": [
+      "mvp: q05-kvm/agent/.venv/bin/python tests/<test>.py (逐文件离线回归)",
+      "B1 后: CI 门禁（.github/workflows）为 required check"
+    ]
+  },
+  "acceptance": [
+    "#1 #5 #6 #7 #8 #9 #10 #11 各自合并一个 PR 并关闭",
+    "#12 tracking issue 补齐最终台账后关闭",
+    "#3 与 #13 保持打开并记录状态",
+    "main 上离线回归全绿，#10 落地后 CI 门禁为绿",
+    "任何令牌、Cookie 或个人信息不进入日志、PR 正文与提交说明"
+  ],
+  "created_at": "2026-12-02T03:53:51.264014+00:00"
+}
